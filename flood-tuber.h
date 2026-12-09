@@ -40,7 +40,7 @@ enum class AvatarState {
 	ACTION      // Random action animation triggered periodically
 };
 
-// Types of motion effects applied when talking
+// Types of motion effects applied when talking or idle
 enum class TalkingEffect {
 	NONE,
 	BOUNCE,     // Vertical jumping motion
@@ -146,13 +146,21 @@ struct flood_tuber_data {
 
 	volatile float current_db; // Current audio level in decibels
 
-	// -- Motion Effects --
+	// -- Talking Motion Effects --
 	TalkingEffect talk_effect;
-	bool mirror;
-	float talk_interval;       // Time in seconds between talking frames (default 0.10f)
 	float effect_speed;
 	float effect_strength;
+
+	// -- Idle Motion Effects --
+	TalkingEffect idle_effect;
+	float idle_effect_speed;
+	float idle_effect_strength;
+
+	// -- Shared Rendering & Motion State --
+	bool mirror;
+	float talk_interval;       // Time in seconds between talking frames (default 0.10f)
 	float timer_effect;        // Continuous timer for sin/cos motion calculations
+	bool was_talking_effect;   // Tracks state transitions to reset effect timer smoothly
 	float offset_x;            // Calculated X offset for rendering
 	float offset_y;            // Calculated Y offset for rendering
 	bool use_reference_height; // Optional fixed display height mode for hotkey switching

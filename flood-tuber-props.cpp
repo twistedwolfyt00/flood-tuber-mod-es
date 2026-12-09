@@ -17,7 +17,6 @@
 extern char **environ;
 #endif
 
-// Portable helper to open folders or URLs in the OS default handler (UTF-8 safe on Windows)
 static void os_open_url_or_path(const char *target)
 {
 	if (!target || !*target) return;
@@ -45,21 +44,14 @@ static void os_open_url_or_path(const char *target)
 #endif
 }
 
-
-// Returns the custom avatars folder path from source settings.
-// Returns NULL if not set. Do NOT free the returned pointer.
 static const char *get_custom_dir(obs_data_t *settings)
 {
 	const char *path = obs_data_get_string(settings, "custom_avatars_path");
 	return (path && *path) ? path : NULL;
 }
 
-// Resolves full path for a given avatar name.
-// Checks custom dir first, falls back to built-in data dir.
-// Caller must bfree() the returned pointer.
 static char *resolve_avatar_dir(const char *avatar_name, obs_data_t *settings)
 {
-	// 1. Check custom dir first
 	const char *custom = get_custom_dir(settings);
 	if (custom) {
 		struct dstr user_path = {0};
@@ -67,7 +59,6 @@ static char *resolve_avatar_dir(const char *avatar_name, obs_data_t *settings)
 		dstr_cat(&user_path, "/");
 		dstr_cat(&user_path, avatar_name);
 
-		// Only use custom dir if it has actual image files
 		struct dstr idle_check = {0};
 		dstr_copy(&idle_check, user_path.array);
 		dstr_cat(&idle_check, "/idle.png");
@@ -83,7 +74,6 @@ static char *resolve_avatar_dir(const char *avatar_name, obs_data_t *settings)
 		dstr_free(&user_path);
 	}
 
-	// 2. Fall back to built-in data dir
 	struct dstr rel = {0};
 	dstr_catf(&rel, "avatars/%s", avatar_name);
 	char *data_path = obs_module_file(rel.array);
@@ -95,8 +85,6 @@ static char *resolve_avatar_dir(const char *avatar_name, obs_data_t *settings)
 	return data_path;
 }
 
-
-// Enumerate audio sources for the dropdown list
 static bool enum_audio_sources(void *data, obs_source_t *source)
 {
 	obs_property_t *list = (obs_property_t *)data;
@@ -108,7 +96,6 @@ static bool enum_audio_sources(void *data, obs_source_t *source)
 	return true;
 }
 
-// Lists the avatars: built-in folder followed by custom folder, without duplicates.
 void flood_tuber_list_avatars(obs_data_t *settings, std::vector<std::string> &out)
 {
 	auto add_unique = [&](const char *name) {
@@ -147,7 +134,6 @@ static void fill_avatar_list(obs_property_t *list, const std::vector<std::string
 		obs_property_list_add_string(list, n.c_str(), n.c_str());
 }
 
-// Fills avatar_list and the 10 slots across the root properties container.
 static void fill_all_lists(obs_properties_t *props_root, obs_data_t *settings)
 {
 	std::vector<std::string> names;
@@ -161,7 +147,6 @@ static void fill_all_lists(obs_properties_t *props_root, obs_data_t *settings)
 	}
 }
 
-// "Refresh" button: reads the current source settings and repopulates all avatar dropdowns
 static bool refresh_avatar_lists(obs_properties_t *props, obs_property_t *p, void *data)
 {
 	(void)p;
@@ -173,10 +158,6 @@ static bool refresh_avatar_lists(obs_properties_t *props, obs_property_t *p, voi
 	obs_data_release(settings);
 	return true;
 }
-
-// Load avatar images and settings.ini into an obs_data_t object.
-// as_default=true  → sets *default* values (plugin init)
-// as_default=false → sets *current* values (load via UI)
 bool apply_avatar_to_settings(obs_data_t *settings, const char *avatar_name, bool as_default)
 {
 	char *base_dir = resolve_avatar_dir(avatar_name, settings);
@@ -250,6 +231,10 @@ bool apply_avatar_to_settings(obs_data_t *settings, const char *avatar_name, boo
 		load_int("Motion", "speed",        "motion_speed");
 		load_int("Motion", "strength",     "motion_strength");
 
+		load_str("IdleMotion", "type",     "idle_motion_type");
+		load_int("IdleMotion", "speed",    "idle_motion_speed");
+		load_int("IdleMotion", "strength", "idle_motion_strength");
+
 		if (config_has_user_value(config, "General", "mirror"))
 			set_bool("mirror", config_get_bool(config, "General", "mirror"));
 
@@ -260,7 +245,6 @@ bool apply_avatar_to_settings(obs_data_t *settings, const char *avatar_name, boo
 	return true;
 }
 
-// Set plugin defaults on first load
 void flood_tuber_defaults(obs_data_t *settings)
 {
 	obs_data_set_default_string(settings, "audio_source", "");
@@ -278,6 +262,11 @@ void flood_tuber_defaults(obs_data_t *settings)
 	obs_data_set_default_string(settings, "motion_type",           "Shake");
 	obs_data_set_default_int(settings,    "motion_speed",           100);
 	obs_data_set_default_int(settings,    "motion_strength",          3);
+
+	obs_data_set_default_string(settings, "idle_motion_type",      "None");
+	obs_data_set_default_int(settings,    "idle_motion_speed",      100);
+	obs_data_set_default_int(settings,    "idle_motion_strength",     3);
+
 	obs_data_set_default_bool(settings,   "use_reference_height", false);
 	obs_data_set_default_int(settings,    "reference_height",       512);
 	obs_data_set_default_bool(settings,   "keep_audio_on_switch", false);
@@ -287,14 +276,13 @@ void flood_tuber_defaults(obs_data_t *settings)
 	obs_data_set_default_string(settings, "custom_avatars_path", "");
 	obs_data_set_default_string(settings, "hint_custom_folder", obs_module_text("hint_custom_folder"));
 
-	// Group hint text (always-visible info boxes in the properties panel)
-	obs_data_set_default_string(settings, "hint_images", obs_module_text("hint_images"));
-	obs_data_set_default_string(settings, "hint_audio",  obs_module_text("hint_audio"));
-	obs_data_set_default_string(settings, "hint_blink",  obs_module_text("hint_blink"));
-	obs_data_set_default_string(settings, "hint_action", obs_module_text("hint_action"));
-	obs_data_set_default_string(settings, "hint_motion", obs_module_text("hint_motion"));
+	obs_data_set_default_string(settings, "hint_images",      obs_module_text("hint_images"));
+	obs_data_set_default_string(settings, "hint_audio",       obs_module_text("hint_audio"));
+	obs_data_set_default_string(settings, "hint_blink",       obs_module_text("hint_blink"));
+	obs_data_set_default_string(settings, "hint_action",      obs_module_text("hint_action"));
+	obs_data_set_default_string(settings, "hint_motion",      obs_module_text("hint_motion"));
+	obs_data_set_default_string(settings, "hint_idle_motion", obs_module_text("hint_idle_motion"));
 
-	// About info boxes — version built at runtime from CMake define
 	struct dstr ver_str = {0};
 	dstr_catf(&ver_str, "%s  v%s", obs_module_text("about_version"), FLOOD_TUBER_VERSION);
 	obs_data_set_default_string(settings, "about_version", ver_str.array);
@@ -302,35 +290,27 @@ void flood_tuber_defaults(obs_data_t *settings)
 	obs_data_set_default_string(settings, "about_author",  obs_module_text("about_author"));
 }
 
-
-// --- Button callbacks ---
-
-#define IMPLEMENT_CLEAR_CALLBACK(func_name, setting_name)                         \
-static bool func_name(obs_properties_t *props, obs_property_t *p, void *data)    \
-{                                                                                  \
-	(void)props;                                                               \
-	(void)p;                                                                   \
-	struct flood_tuber_data *tuber = (struct flood_tuber_data *)data;          \
-	if (!tuber || !tuber->source) return false;                                \
-	obs_data_t *settings = obs_source_get_settings(tuber->source);             \
-	if (!settings) return false;                                               \
-	obs_data_set_string(settings, setting_name, "");                           \
-	obs_source_update(tuber->source, settings);                                \
-	obs_data_release(settings);                                                \
-	return true;                                                               \
+static bool clear_setting_helper(void *data, const char *setting_name)
+{
+	struct flood_tuber_data *tuber = (struct flood_tuber_data *)data;
+	if (!tuber || !tuber->source) return false;
+	obs_data_t *settings = obs_source_get_settings(tuber->source);
+	if (!settings) return false;
+	obs_data_set_string(settings, setting_name, "");
+	obs_source_update(tuber->source, settings);
+	obs_data_release(settings);
+	return true;
 }
 
-IMPLEMENT_CLEAR_CALLBACK(clear_idle,          "path_idle")
-IMPLEMENT_CLEAR_CALLBACK(clear_blink,         "path_blink")
-IMPLEMENT_CLEAR_CALLBACK(clear_action,        "path_action")
-IMPLEMENT_CLEAR_CALLBACK(clear_talk_1,        "path_talk_1")
-IMPLEMENT_CLEAR_CALLBACK(clear_talk_2,        "path_talk_2")
-IMPLEMENT_CLEAR_CALLBACK(clear_talk_1_blink,  "path_talk_1_blink")
-IMPLEMENT_CLEAR_CALLBACK(clear_talk_2_blink,  "path_talk_2_blink")
-IMPLEMENT_CLEAR_CALLBACK(clear_talk_3,        "path_talk_3")
-IMPLEMENT_CLEAR_CALLBACK(clear_talk_3_blink,  "path_talk_3_blink")
-
-// Writes current settings to a settings.ini file at the given directory path
+static bool clear_idle(obs_properties_t *, obs_property_t *, void *d)         { return clear_setting_helper(d, "path_idle"); }
+static bool clear_blink(obs_properties_t *, obs_property_t *, void *d)        { return clear_setting_helper(d, "path_blink"); }
+static bool clear_action(obs_properties_t *, obs_property_t *, void *d)       { return clear_setting_helper(d, "path_action"); }
+static bool clear_talk_1(obs_properties_t *, obs_property_t *, void *d)       { return clear_setting_helper(d, "path_talk_1"); }
+static bool clear_talk_2(obs_properties_t *, obs_property_t *, void *d)       { return clear_setting_helper(d, "path_talk_2"); }
+static bool clear_talk_1_blink(obs_properties_t *, obs_property_t *, void *d) { return clear_setting_helper(d, "path_talk_1_blink"); }
+static bool clear_talk_2_blink(obs_properties_t *, obs_property_t *, void *d) { return clear_setting_helper(d, "path_talk_2_blink"); }
+static bool clear_talk_3(obs_properties_t *, obs_property_t *, void *d)       { return clear_setting_helper(d, "path_talk_3"); }
+static bool clear_talk_3_blink(obs_properties_t *, obs_property_t *, void *d) { return clear_setting_helper(d, "path_talk_3_blink"); }
 static void write_settings_ini(const char *dir_path, obs_data_t *settings)
 {
 	struct dstr ini_path = {0};
@@ -372,6 +352,13 @@ static void write_settings_ini(const char *dir_path, obs_data_t *settings)
 		config_set_int(config, "Motion", "strength",
 			(int)obs_data_get_int(settings, "motion_strength"));
 
+		config_set_string(config, "IdleMotion", "type",
+			obs_data_get_string(settings, "idle_motion_type"));
+		config_set_int(config, "IdleMotion", "speed",
+			(int)obs_data_get_int(settings, "idle_motion_speed"));
+		config_set_int(config, "IdleMotion", "strength",
+			(int)obs_data_get_int(settings, "idle_motion_strength"));
+
 		config_save(config);
 		config_close(config);
 		BLOG(LOG_INFO, "write_settings_ini: saved successfully to %s", ini_path.array);
@@ -381,7 +368,6 @@ static void write_settings_ini(const char *dir_path, obs_data_t *settings)
 	dstr_free(&ini_path);
 }
 
-// Copies a file from src to dst (UTF-8 safe). Returns true on success.
 static bool copy_file_safe(const char *src, const char *dst)
 {
 	if (!src || !*src || !os_file_exists(src)) return false;
@@ -402,7 +388,6 @@ static bool copy_file_safe(const char *src, const char *dst)
 	return true;
 }
 
-// Saves current settings to the selected avatar's settings.ini
 static bool save_settings_to_avatar(obs_properties_t *props, obs_property_t *p, void *data)
 {
 	(void)props; (void)p;
@@ -419,7 +404,6 @@ static bool save_settings_to_avatar(obs_properties_t *props, obs_property_t *p, 
 		return false;
 	}
 
-	// Resolve where the avatar currently lives
 	char *source_dir = resolve_avatar_dir(selected, settings);
 	if (!source_dir) {
 		BLOG(LOG_ERROR, "save_settings: cannot resolve avatar dir for '%s'", selected);
@@ -427,18 +411,15 @@ static bool save_settings_to_avatar(obs_properties_t *props, obs_property_t *p, 
 		return false;
 	}
 
-	// Determine target dir: custom dir if set, otherwise save next to source
 	const char *custom = get_custom_dir(settings);
 	struct dstr target_dir = {0};
 
 	if (custom) {
-		// Save to custom dir
 		dstr_copy(&target_dir, custom);
 		dstr_cat(&target_dir, "/");
 		dstr_cat(&target_dir, selected);
 		os_mkdirs(target_dir.array);
 
-		// If source is from data dir (built-in), copy images to custom dir
 		if (strcmp(source_dir, target_dir.array) != 0) {
 			BLOG(LOG_INFO, "save_settings: copying images from %s to %s", source_dir, target_dir.array);
 			const char *files[] = {
@@ -461,7 +442,6 @@ static bool save_settings_to_avatar(obs_properties_t *props, obs_property_t *p, 
 			}
 		}
 	} else {
-		// No custom dir: write settings.ini next to source
 		dstr_copy(&target_dir, source_dir);
 	}
 
@@ -474,7 +454,6 @@ static bool save_settings_to_avatar(obs_properties_t *props, obs_property_t *p, 
 	return true;
 }
 
-// Saves current config as a brand new avatar in the custom directory
 static bool save_as_new_avatar(obs_properties_t *props, obs_property_t *p, void *data)
 {
 	(void)p;
@@ -491,7 +470,6 @@ static bool save_as_new_avatar(obs_properties_t *props, obs_property_t *p, void 
 		return false;
 	}
 
-	// Copy name string since we'll modify settings before using it
 	char *new_name = bstrdup(raw_name);
 
 	const char *custom = get_custom_dir(settings);
@@ -510,7 +488,6 @@ static bool save_as_new_avatar(obs_properties_t *props, obs_property_t *p, void 
 	dstr_cat(&avatar_dir, new_name);
 	os_mkdirs(avatar_dir.array);
 
-	// Copy current images to the new avatar folder
 	struct { const char *key; const char *filename; } img_map[] = {
 		{"path_idle",         "idle.png"},
 		{"path_blink",        "blink.png"},
@@ -539,10 +516,7 @@ static bool save_as_new_avatar(obs_properties_t *props, obs_property_t *p, void 
 		dstr_free(&dst);
 	}
 
-	// Save settings.ini, select the new avatar, and clear the name input
 	write_settings_ini(avatar_dir.array, settings);
-
-	// Reload avatar_list and all slots (the new folder now exists)
 	fill_all_lists(props, settings);
 
 	obs_data_set_string(settings, "avatar_list", new_name);
@@ -557,8 +531,6 @@ static bool save_as_new_avatar(obs_properties_t *props, obs_property_t *p, void 
 	BLOG(LOG_INFO, "save_as_new: complete");
 	return true;
 }
-
-// Opens the custom avatars folder in OS default file manager
 static bool open_library_folder(obs_properties_t *props, obs_property_t *p, void *data)
 {
 	(void)props; (void)p;
@@ -573,7 +545,6 @@ static bool open_library_folder(obs_properties_t *props, obs_property_t *p, void
 		BLOG(LOG_INFO, "open_folder: opening %s", custom);
 		os_open_url_or_path(custom);
 	} else {
-		// No custom folder set — open built-in avatars dir
 		char *data_dir = obs_module_file("avatars");
 		if (data_dir) {
 			BLOG(LOG_INFO, "open_folder: no custom dir, opening built-in: %s", data_dir);
@@ -585,7 +556,6 @@ static bool open_library_folder(obs_properties_t *props, obs_property_t *p, void
 	return false;
 }
 
-// Loads the selected avatar from the library dropdown
 static bool load_avatar(obs_properties_t *props, obs_property_t *p, void *data)
 {
 	(void)props; (void)p;
@@ -599,7 +569,6 @@ static bool load_avatar(obs_properties_t *props, obs_property_t *p, void *data)
 	return ok;
 }
 
-// Helper: adds a file-picker property for an image slot (tooltip optional)
 static void add_file_prop(obs_properties_t *props, const char *name, const char *label,
                           const char *tooltip = nullptr)
 {
@@ -609,23 +578,20 @@ static void add_file_prop(obs_properties_t *props, const char *name, const char 
 		obs_property_set_long_description(p, tooltip);
 }
 
-// Opens the Flood Tuber GitHub page
 static bool open_github_page(obs_properties_t *props, obs_property_t *p, void *data)
 {
 	(void)props; (void)p; (void)data;
-	os_open_url_or_path("https://github.com/justflood/flood-tuber");
+	os_open_url_or_path("https://github.com");
 	return false;
 }
 
-// Opens the Flood Tuber website
 static bool open_website_page(obs_properties_t *props, obs_property_t *p, void *data)
 {
 	(void)props; (void)p; (void)data;
-	os_open_url_or_path("https://floodtechlab.com/floodtuber/");
+	os_open_url_or_path("https://floodtechlab.com");
 	return false;
 }
 
-// Hides speed/strength sliders when motion effect is "None"
 static bool on_motion_type_changed(obs_properties_t *props, obs_property_t *p,
                                    obs_data_t *settings)
 {
@@ -637,7 +603,17 @@ static bool on_motion_type_changed(obs_properties_t *props, obs_property_t *p,
 	return true;
 }
 
-// Shows/hides Reference Height input based on use_reference_height checkbox
+static bool on_idle_motion_type_changed(obs_properties_t *props, obs_property_t *p,
+                                        obs_data_t *settings)
+{
+	(void)p;
+	const char *type = obs_data_get_string(settings, "idle_motion_type");
+	bool show = type && strcmp(type, "None") != 0;
+	obs_property_set_visible(obs_properties_get(props, "idle_motion_speed"),    show);
+	obs_property_set_visible(obs_properties_get(props, "idle_motion_strength"), show);
+	return true;
+}
+
 static bool on_use_reference_height_changed(obs_properties_t *props, obs_property_t *p,
                                             obs_data_t *settings)
 {
@@ -647,8 +623,6 @@ static bool on_use_reference_height_changed(obs_properties_t *props, obs_propert
 	return true;
 }
 
-
-// Called when the custom avatars folder path changes — rebuilds the dropdowns
 static bool on_custom_path_changed(obs_properties_t *props, obs_property_t *p, obs_data_t *settings)
 {
 	(void)p;
@@ -656,7 +630,6 @@ static bool on_custom_path_changed(obs_properties_t *props, obs_property_t *p, o
 	return true;
 }
 
-// Clears the custom folder path
 static bool clear_custom_folder(obs_properties_t *props, obs_property_t *p, void *data)
 {
 	(void)p;
@@ -669,14 +642,12 @@ static bool clear_custom_folder(obs_properties_t *props, obs_property_t *p, void
 	obs_data_set_string(settings, "custom_avatars_path", "");
 	obs_source_update(tuber->source, settings);
 
-	// Rebuild the dropdown without custom entries
 	on_custom_path_changed(props, NULL, settings);
 
 	obs_data_release(settings);
 	return true;
 }
 
-// Build the OBS properties panel
 obs_properties_t *flood_tuber_properties(void *data)
 {
 	struct flood_tuber_data *tuber = (struct flood_tuber_data *)data;
@@ -696,7 +667,6 @@ obs_properties_t *flood_tuber_properties(void *data)
 	obs_properties_add_button2(lib, "save_settings_btn",
 		obs_module_text("save_settings_btn"), save_settings_to_avatar, data);
 
-	// Custom folder
 	obs_properties_add_text(lib, "hint_custom_folder", NULL, OBS_TEXT_INFO);
 	obs_property_t *folder_prop = obs_properties_add_path(lib, "custom_avatars_path",
 		obs_module_text("custom_avatars_path"), OBS_PATH_DIRECTORY, NULL, NULL);
@@ -704,7 +674,6 @@ obs_properties_t *flood_tuber_properties(void *data)
 	obs_properties_add_button2(lib, "clear_custom_folder_btn",
 		obs_module_text("clear_custom_folder"), clear_custom_folder, data);
 
-	// Save as new avatar
 	obs_properties_add_text(lib, "new_avatar_name",
 		obs_module_text("new_avatar_name"), OBS_TEXT_DEFAULT);
 	obs_properties_add_button2(lib, "save_as_new_btn",
@@ -712,7 +681,7 @@ obs_properties_t *flood_tuber_properties(void *data)
 	obs_properties_add_button2(lib, "open_folder_btn",
 		obs_module_text("open_folder_btn"), open_library_folder, data);
 
-	// ── 2. Avatar Slots (1..10) for Hotkey Switching ───────────────────────
+	// ── 2. Avatar Slots (1..10) ────────────────────────────────────────────
 	obs_properties_t *slots = obs_properties_create();
 	obs_properties_add_group(props, "slots_group",
 		obs_module_text("slots_group"), OBS_GROUP_NORMAL, slots);
@@ -725,7 +694,6 @@ obs_properties_t *flood_tuber_properties(void *data)
 			OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
 	}
 
-	// Initial population of avatar_list and all 10 slot dropdowns
 	obs_data_t *cur = (tuber && tuber->source) ? obs_source_get_settings(tuber->source) : NULL;
 	fill_all_lists(props, cur);
 	if (cur) obs_data_release(cur);
@@ -736,10 +704,8 @@ obs_properties_t *flood_tuber_properties(void *data)
 		obs_module_text("images_group"), OBS_GROUP_NORMAL, img);
 
 	const char *clear_txt = obs_module_text("clear_image");
-
 	obs_properties_add_text(img, "hint_images", NULL, OBS_TEXT_INFO);
 
-	// Base states
 	add_file_prop(img, "path_idle",   obs_module_text("path_idle"),   obs_module_text("path_idle_tooltip"));
 	obs_properties_add_button2(img, "clear_idle",   clear_txt, clear_idle, data);
 	add_file_prop(img, "path_blink",  obs_module_text("path_blink"),  obs_module_text("path_blink_tooltip"));
@@ -747,7 +713,6 @@ obs_properties_t *flood_tuber_properties(void *data)
 	add_file_prop(img, "path_action", obs_module_text("path_action"), obs_module_text("path_action_tooltip"));
 	obs_properties_add_button2(img, "clear_action", clear_txt, clear_action, data);
 
-	// Talking frames
 	add_file_prop(img, "path_talk_1",       obs_module_text("path_talk_1"),       obs_module_text("path_talk_1_tooltip"));
 	obs_properties_add_button2(img, "clear_talk_1",       clear_txt, clear_talk_1, data);
 	add_file_prop(img, "path_talk_1_blink", obs_module_text("path_talk_1_blink"), obs_module_text("path_talk_1_blink_tooltip"));
@@ -837,10 +802,10 @@ obs_properties_t *flood_tuber_properties(void *data)
 
 	obs_property_t *p_mtype = obs_properties_add_list(motion, "motion_type",
 		obs_module_text("motion_type"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
-	obs_property_list_add_string(p_mtype, "None",        "None");
-	obs_property_list_add_string(p_mtype, "Bounce",      "Bounce");
-	obs_property_list_add_string(p_mtype, "Shake",       "Shake");
-	obs_property_list_add_string(p_mtype, "Oscillating", "Oscillating");
+	obs_property_list_add_string(p_mtype, obs_module_text("effect_none"),        "None");
+	obs_property_list_add_string(p_mtype, obs_module_text("effect_bounce"),      "Bounce");
+	obs_property_list_add_string(p_mtype, obs_module_text("effect_shake"),       "Shake");
+	obs_property_list_add_string(p_mtype, obs_module_text("effect_oscillating"), "Oscillating");
 	obs_property_set_long_description(p_mtype, obs_module_text("motion_type_tooltip"));
 	obs_property_set_modified_callback(p_mtype, on_motion_type_changed);
 
@@ -863,17 +828,41 @@ obs_properties_t *flood_tuber_properties(void *data)
 		obs_module_text("reference_height"), 64, 4096, 1);
 	obs_property_set_long_description(p_ref, obs_module_text("reference_height_tooltip"));
 
-	// Apply initial visibility for speed/strength and reference_height based on current settings
+	// ── 8. Idle Motion (Movimiento al no hablar) ──────────────────────────
+	obs_properties_t *idle_motion = obs_properties_create();
+	obs_properties_add_group(props, "idle_motion_settings",
+		obs_module_text("idle_motion_settings"), OBS_GROUP_NORMAL, idle_motion);
+
+	obs_properties_add_text(idle_motion, "hint_idle_motion", NULL, OBS_TEXT_INFO);
+
+	obs_property_t *p_imtype = obs_properties_add_list(idle_motion, "idle_motion_type",
+		obs_module_text("idle_motion_type"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
+	obs_property_list_add_string(p_imtype, obs_module_text("effect_none"),        "None");
+	obs_property_list_add_string(p_imtype, obs_module_text("effect_bounce"),      "Bounce");
+	obs_property_list_add_string(p_imtype, obs_module_text("effect_shake"),       "Shake");
+	obs_property_list_add_string(p_imtype, obs_module_text("effect_oscillating"), "Oscillating");
+	obs_property_set_long_description(p_imtype, obs_module_text("idle_motion_type_tooltip"));
+	obs_property_set_modified_callback(p_imtype, on_idle_motion_type_changed);
+
+	obs_property_t *p_imspeed = obs_properties_add_int_slider(idle_motion,
+		"idle_motion_speed", obs_module_text("idle_motion_speed"), 0, 500, 10);
+	obs_property_set_long_description(p_imspeed, obs_module_text("idle_motion_speed_tooltip"));
+
+	obs_property_t *p_imstrength = obs_properties_add_int_slider(idle_motion,
+		"idle_motion_strength", obs_module_text("idle_motion_strength"), 0, 200, 1);
+	obs_property_set_long_description(p_imstrength, obs_module_text("idle_motion_strength_tooltip"));
+
 	if (tuber && tuber->source) {
 		obs_data_t *settings = obs_source_get_settings(tuber->source);
 		if (settings) {
 			on_motion_type_changed(props, p_mtype, settings);
+			on_idle_motion_type_changed(props, p_imtype, settings);
 			on_use_reference_height_changed(props, p_use_ref, settings);
 			obs_data_release(settings);
 		}
 	}
 
-	// ── 8. About ──────────────────────────────────────────────────────────
+	// ── 9. About ──────────────────────────────────────────────────────────
 	obs_properties_t *about = obs_properties_create();
 	obs_properties_add_group(props, "about_group",
 		obs_module_text("about_group"), OBS_GROUP_NORMAL, about);

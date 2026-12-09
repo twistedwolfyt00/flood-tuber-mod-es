@@ -14,7 +14,6 @@
 #define STRCMPI strcasecmp
 #endif
 
-
 // Validate file headers to prevent crashes (e.g. renamed .txt files)
 static bool check_file_signature(const char *path) {
     if (!path || !*path) return false;
@@ -26,7 +25,7 @@ static bool check_file_signature(const char *path) {
     size_t len = fread(sig, 1, 12, f);
     fclose(f);
 
-    if (len < 4) return false; // Too small to be valid image
+    if (len < 4) return false;
 
     // Check GIF: "GIF87a" or "GIF89a"
     if (len >= 6 && sig[0] == 'G' && sig[1] == 'I' && sig[2] == 'F' &&
@@ -51,14 +50,12 @@ static bool check_file_signature(const char *path) {
         return true;
     }
 
-    // Allow others if we are brave, but for GIF specifically we MUST validate
-    // because OBS crashes on corrupt GIFs.
     const char *ext = strrchr(path, '.');
     if (ext && STRCMPI(ext, ".gif") == 0) {
-        return false; // Extension says GIF but header doesn't match
+        return false;
     }
 
-    return true; // Let OBS try other formats (BMP, TGA etc) if not explicitly suspicious
+    return true;
 }
 
 // Loads an image file and initializes its texture
@@ -84,7 +81,6 @@ static void update_image(FloodImage *image, const char *path)
                      blog(LOG_INFO, "Loaded WebP: %s", path);
                 }
             } else if (ext && (STRCMPI(ext, ".apng") == 0 || STRCMPI(ext, ".png") == 0)) {
-                // Check if it's an animated PNG
                 APNGDecoder *temp_decoder = new APNGDecoder();
                 if (temp_decoder->Load(path) && temp_decoder->IsAnimated()) {
                      image->type = FloodImage::CUSTOM_APNG;
@@ -94,10 +90,8 @@ static void update_image(FloodImage *image, const char *path)
                      if (temp_decoder->IsAnimated())
                          blog(LOG_WARNING, "Failed to load APNG (corrupt?): %s", path);
 
-                     // Clean up checks
                      delete temp_decoder;
 
-                     // Fallback to standard OBS loader for static PNGs or if APNG load failed
                      image->type = FloodImage::OBS_STANDARD;
                      flood_image_file_init(&image->obs_image, path);
                      flood_image_file_init_texture(&image->obs_image);
@@ -113,8 +107,6 @@ static void update_image(FloodImage *image, const char *path)
 	obs_leave_graphics();
 }
 
-// Loads an image from a setting key; if the stored path was a built-in avatar
-// in a legacy installation directory that no longer exists, resolves it via obs_module_file.
 static void update_image_setting(FloodImage *image, obs_data_t *settings, const char *setting_key)
 {
 	const char *path = obs_data_get_string(settings, setting_key);
@@ -132,7 +124,7 @@ static void update_image_setting(FloodImage *image, obs_data_t *settings, const 
 		}
 
 		if (found) {
-			const char *rel_path = found + 1; // "avatars/<AvatarName>/<file>"
+			const char *rel_path = found + 1;
 			char *new_path = obs_module_file(rel_path);
 			if (new_path && os_file_exists(new_path)) {
 				BLOG(LOG_INFO, "Migrated legacy avatar path '%s' -> '%s'", path, new_path);
@@ -158,12 +150,6 @@ static void flood_image_tick(FloodImage *img, uint64_t elapsed_ns) {
     } else if (img->type == FloodImage::CUSTOM_APNG) {
         if (img->apng_decoder) {
             img->anim_time_ns += elapsed_ns;
-            // Trace animation time occasionally (approx every 1s at 60fps)
-            static int log_counter = 0;
-            if (++log_counter > 60) {
-                 // BLOG(LOG_DEBUG, "APNG Tick: Time=%llu ms", img->anim_time_ns / 1000000);
-                 log_counter = 0;
-            }
         }
     } else {
         flood_image_file_tick(&img->obs_image, elapsed_ns);
@@ -200,9 +186,6 @@ static uint32_t flood_image_get_height(FloodImage *img) {
     }
     return img->obs_image.cy;
 }
-
-
-
 // Callback: Processes audio data to calculate volume levels (dB)
 static void audio_callback(void *data_ptr, obs_source_t *source, const struct audio_data *audio_data, bool muted)
 {
@@ -230,11 +213,8 @@ static void audio_callback(void *data_ptr, obs_source_t *source, const struct au
 		data->current_db = -100.0f;
 }
 
-
-
 // ── Hotkeys: Avatar Switching ─────────────────────────────────────────────
 
-// Copies audio settings from one obs_data_t object to another
 static void copy_audio_keys(obs_data_t *from, obs_data_t *to)
 {
 	obs_data_set_string(to, "audio_source",  obs_data_get_string(from, "audio_source"));
@@ -243,8 +223,6 @@ static void copy_audio_keys(obs_data_t *from, obs_data_t *to)
 	obs_data_set_double(to, "talking_speed", obs_data_get_double(from, "talking_speed"));
 }
 
-// Shared avatar switch path used by Load button, Next/Prev cycle, and Slots.
-// If the avatar folder cannot be found, nothing is modified.
 bool switch_to_avatar(struct flood_tuber_data *tuber, const char *name)
 {
 	obs_data_t *settings = obs_source_get_settings(tuber->source);
@@ -268,7 +246,6 @@ bool switch_to_avatar(struct flood_tuber_data *tuber, const char *name)
 	return true;
 }
 
-// Next (+1) or previous (-1) avatar in list order
 static void switch_by_offset(struct flood_tuber_data *tuber, int offset)
 {
 	obs_data_t *settings = obs_source_get_settings(tuber->source);
@@ -287,7 +264,6 @@ static void switch_by_offset(struct flood_tuber_data *tuber, int offset)
 	switch_to_avatar(tuber, names[((idx + offset) % n + n) % n].c_str());
 }
 
-// Slot 1..10: reads slot_N and switches to that avatar. Empty slot = no-op.
 static void switch_to_slot(struct flood_tuber_data *tuber, int index)
 {
 	char key[16];
@@ -317,7 +293,19 @@ static void on_hotkey_slot(void *data, obs_hotkey_id, obs_hotkey_t *, bool press
 	if (pressed) switch_to_slot(hk->tuber, hk->index);
 }
 
-// Plugin Init: Allocates memory and initializes the plugin state
+static TalkingEffect parse_motion_effect(const char *motion_type)
+{
+	if (!motion_type)
+		return TalkingEffect::NONE;
+	if (strcmp(motion_type, "Bounce") == 0)
+		return TalkingEffect::BOUNCE;
+	if (strcmp(motion_type, "Shake") == 0)
+		return TalkingEffect::SHAKE;
+	if (strcmp(motion_type, "Oscillating") == 0)
+		return TalkingEffect::OSCILLATING;
+	return TalkingEffect::NONE;
+}
+
 static void *flood_tuber_create(obs_data_t *settings, obs_source_t *source)
 {
 	struct flood_tuber_data *data = (struct flood_tuber_data *)bzalloc(sizeof(struct flood_tuber_data));
@@ -327,7 +315,6 @@ static void *flood_tuber_create(obs_data_t *settings, obs_source_t *source)
 	data->talking_frame_index = 0;
 	data->timer_release_hold = 0.0f;
 
-	// Register hotkeys: next, previous, and slots 1..10
 	data->hotkey_next = obs_hotkey_register_source(source, "flood_tuber.avatar_next",
 		obs_module_text("hotkey_avatar_next"), on_hotkey_next, data);
 	data->hotkey_prev = obs_hotkey_register_source(source, "flood_tuber.avatar_prev",
@@ -362,8 +349,6 @@ static void flood_tuber_remove_audio_capture(struct flood_tuber_data *data)
     data->audio_source = nullptr;
 }
 
-// The mic source often does not exist yet when this source is created.
-// Keep the selected name and attach the capture once the source appears.
 static void flood_tuber_try_audio_capture(struct flood_tuber_data *data)
 {
     if (data->audio_source) {
@@ -394,7 +379,6 @@ static void flood_tuber_try_audio_capture(struct flood_tuber_data *data)
     obs_source_release(capture);
 }
 
-// Plugin Cleanup: Frees memory and releases resources
 static void flood_tuber_destroy(void *d)
 {
 	struct flood_tuber_data *data = (struct flood_tuber_data *)d;
@@ -418,8 +402,6 @@ static void flood_tuber_destroy(void *d)
 
 	bfree(data);
 }
-
-
 // Update Settings: Called when user changes property values
 static void flood_tuber_update(void *data_ptr, obs_data_t *settings)
 {
@@ -436,8 +418,7 @@ static void flood_tuber_update(void *data_ptr, obs_data_t *settings)
 	update_image_setting(&data->image_talking_3_blink, settings, "path_talk_3_blink");
 
 	data->threshold = (float)obs_data_get_double(settings, "threshold");
-	data->release_delay = (float)obs_data_get_int(settings, "release_delay") / 1000.0f; // ms to seconds
-
+	data->release_delay = (float)obs_data_get_int(settings, "release_delay") / 1000.0f;
 
 	data->action_duration = (float)obs_data_get_int(settings, "action_duration") / 1000.0f;
 	data->action_interval_min = (float)obs_data_get_int(settings, "action_interval_min") / 1000.0f;
@@ -447,18 +428,16 @@ static void flood_tuber_update(void *data_ptr, obs_data_t *settings)
 	data->blink_interval_min = (float)obs_data_get_int(settings, "blink_interval_min") / 1000.0f;
 	data->blink_interval_max = (float)obs_data_get_int(settings, "blink_interval_max") / 1000.0f;
 
-	const char *motion_type = obs_data_get_string(settings, "motion_type");
-	if (strcmp(motion_type, "Bounce") == 0)
-		data->talk_effect = TalkingEffect::BOUNCE;
-	else if (strcmp(motion_type, "Shake") == 0)
-		data->talk_effect = TalkingEffect::SHAKE;
-	else if (strcmp(motion_type, "Oscillating") == 0)
-		data->talk_effect = TalkingEffect::OSCILLATING;
-	else
-		data->talk_effect = TalkingEffect::NONE;
-
+	// Talking Motion
+	data->talk_effect = parse_motion_effect(obs_data_get_string(settings, "motion_type"));
 	data->effect_speed = (float)obs_data_get_int(settings, "motion_speed") / 100.0f;
 	data->effect_strength = (float)obs_data_get_int(settings, "motion_strength");
+
+	// Idle Motion
+	data->idle_effect = parse_motion_effect(obs_data_get_string(settings, "idle_motion_type"));
+	data->idle_effect_speed = (float)obs_data_get_int(settings, "idle_motion_speed") / 100.0f;
+	data->idle_effect_strength = (float)obs_data_get_int(settings, "idle_motion_strength");
+
 	data->mirror = obs_data_get_bool(settings, "mirror");
 	data->use_reference_height = obs_data_get_bool(settings, "use_reference_height");
 	data->reference_height = (uint32_t)obs_data_get_int(settings, "reference_height");
@@ -491,11 +470,9 @@ static void flood_tuber_tick(void *data_ptr, float seconds)
 
 	flood_tuber_try_audio_capture(data);
 
-	// Tick animations for all images
-	// Convert seconds to nanoseconds for flood_image_file_tick
 	uint64_t elapsed_ns = (uint64_t)(seconds * 1000000000.0f);
 
-    obs_enter_graphics(); // Required for standard texture updates
+    obs_enter_graphics();
 
     flood_image_tick(&data->image_idle, elapsed_ns);
 	flood_image_tick(&data->image_blink, elapsed_ns);
@@ -576,24 +553,31 @@ static void flood_tuber_tick(void *data_ptr, float seconds)
 	float target_x = 0.0f;
 	float target_y = 0.0f;
 
-	if (data->current_state == AvatarState::TALKING && data->talk_effect != TalkingEffect::NONE) {
-		data->timer_effect += seconds * data->effect_speed;
+	bool is_talking = (data->current_state == AvatarState::TALKING);
+	TalkingEffect active_effect = is_talking ? data->talk_effect : data->idle_effect;
+	float active_speed = is_talking ? data->effect_speed : data->idle_effect_speed;
+	float active_strength = is_talking ? data->effect_strength : data->idle_effect_strength;
 
-		// Classic mode (default): effect_strength in pixels (100% compatible with v1.2.0 and older).
-		// Fixed reference height mode: scale proportionally to reference_height.
+	if (is_talking != data->was_talking_effect) {
+		data->timer_effect = 0.0f;
+		data->was_talking_effect = is_talking;
+	}
+
+	if (active_effect != TalkingEffect::NONE) {
+		data->timer_effect += seconds * active_speed;
+
 		float amp = data->use_reference_height
-			? (data->effect_strength * ((float)data->reference_height / 512.0f))
-			: data->effect_strength;
+			? (active_strength * ((float)data->reference_height / 512.0f))
+			: active_strength;
 
-		if (data->talk_effect == TalkingEffect::BOUNCE) {
+		if (active_effect == TalkingEffect::BOUNCE) {
 			target_y = -fabsf(sinf(data->timer_effect * 5.0f)) * amp;
 		}
-		else if (data->talk_effect == TalkingEffect::SHAKE) {
+		else if (active_effect == TalkingEffect::SHAKE) {
 			target_x = sinf(data->timer_effect * 25.0f) * amp * 0.8f;
 			target_y = cosf(data->timer_effect * 20.0f) * amp * 0.8f;
 		}
-		else if (data->talk_effect == TalkingEffect::OSCILLATING) {
-			// Smooth figure-eight drift: x follows a sine wave, y follows a sine wave at double frequency
+		else if (active_effect == TalkingEffect::OSCILLATING) {
 			target_x = sinf(data->timer_effect * 3.0f) * amp;
 			target_y = sinf(data->timer_effect * 6.0f) * amp * 0.5f;
 		}
@@ -601,7 +585,7 @@ static void flood_tuber_tick(void *data_ptr, float seconds)
 		data->timer_effect = 0.0f;
 	}
 
-	// Smooth easing / interpolation between Talking and Idle states (Issue #5)
+	// Smooth easing / interpolation between Talking and Idle states
 	float blend = 1.0f - expf(-18.0f * seconds);
 	if (blend > 1.0f) blend = 1.0f;
 	data->offset_x += (target_x - data->offset_x) * blend;
@@ -610,8 +594,6 @@ static void flood_tuber_tick(void *data_ptr, float seconds)
 	if (fabsf(data->offset_y - target_y) < 0.05f) data->offset_y = target_y;
 }
 
-// Common display box when use_reference_height is enabled: user-configured height,
-// width computed from the idle image's aspect ratio.
 static void flood_tuber_reference_size(struct flood_tuber_data *data, uint32_t *w, uint32_t *h)
 {
 	uint32_t ref_h = data->reference_height ? data->reference_height : 512;
@@ -624,7 +606,6 @@ static void flood_tuber_reference_size(struct flood_tuber_data *data, uint32_t *
 	if (*w < 1) *w = 1;
 }
 
-// Render: Selects and draws the correct texture based on current state (Talking, Idle, Blink, Action)
 static void flood_tuber_render(void *data_ptr, gs_effect_t *effect)
 {
 	struct flood_tuber_data *data = (struct flood_tuber_data *)data_ptr;
@@ -641,7 +622,6 @@ static void flood_tuber_render(void *data_ptr, gs_effect_t *effect)
 		FloodImage *talk_img = nullptr;
 		FloodImage *talk_blink_img = nullptr;
 
-		// Select based on index
 		if (idx == 0) {
 			talk_img = &data->image_talking_1;
 			talk_blink_img = &data->image_talking_1_blink;
@@ -653,7 +633,6 @@ static void flood_tuber_render(void *data_ptr, gs_effect_t *effect)
 			talk_blink_img = &data->image_talking_3_blink;
 		}
 
-		// Fallbacks
 		if (!flood_image_get_texture(talk_img) && idx == 2) {
              talk_img = &data->image_talking_2;
              talk_blink_img = &data->image_talking_2_blink;
@@ -664,14 +643,12 @@ static void flood_tuber_render(void *data_ptr, gs_effect_t *effect)
              talk_blink_img = &data->image_talking_1_blink;
         }
 
-		// Determine final texture
 		if (blink && talk_blink_img && flood_image_get_texture(talk_blink_img)) {
 			tex = flood_image_get_texture(talk_blink_img);
 		} else if (talk_img && flood_image_get_texture(talk_img)) {
 			tex = flood_image_get_texture(talk_img);
 		}
 
-		// Final fallback for blinking if specific talk-blink is missing
 		if (blink && (!talk_blink_img || !flood_image_get_texture(talk_blink_img)) && flood_image_get_texture(&data->image_blink)) {
 			tex = flood_image_get_texture(&data->image_blink);
 		}
@@ -686,7 +663,6 @@ static void flood_tuber_render(void *data_ptr, gs_effect_t *effect)
 
 	if (tex) {
 		if (data->use_reference_height) {
-			// Fit each frame inside the normalized reference box (aspect preserved, centered)
 			uint32_t ref_w, ref_h;
 			flood_tuber_reference_size(data, &ref_w, &ref_h);
 
@@ -707,7 +683,6 @@ static void flood_tuber_render(void *data_ptr, gs_effect_t *effect)
 			obs_source_draw(tex, x, y, (uint32_t)draw_w, (uint32_t)draw_h, false);
 			gs_matrix_pop();
 		} else {
-			// Classic mode (default): draw at native texture resolution
 			gs_matrix_push();
 			gs_matrix_translate3f(data->offset_x, data->offset_y, 0.0f);
 			if (data->mirror) {
@@ -731,6 +706,7 @@ static uint32_t flood_tuber_get_width(void *data_ptr)
 	}
 	return flood_image_get_width(&data->image_idle);
 }
+
 static uint32_t flood_tuber_get_height(void *data_ptr)
 {
 	struct flood_tuber_data *data = (struct flood_tuber_data *)data_ptr;
@@ -741,13 +717,12 @@ static uint32_t flood_tuber_get_height(void *data_ptr)
 	}
 	return flood_image_get_height(&data->image_idle);
 }
+
 static const char *flood_tuber_get_name(void *unused)
 {
 	UNUSED_PARAMETER(unused);
 	return "Flood Tuber Avatar";
 }
-
-
 
 struct obs_source_info flood_tuber_info = {};
 
@@ -772,8 +747,8 @@ bool obs_module_load(void)
 	flood_tuber_info.icon_type = OBS_ICON_TYPE_AUDIO_INPUT;
 
 	obs_register_source(&flood_tuber_info);
-	blog(LOG_INFO, "[Flood-Tuber] v" FLOOD_TUBER_VERSION " loaded. (Build: " __DATE__ " " __TIME__ ")");
+	blog(LOG_INFO, "[Flood-Tuber] v" FLOOD_TUBER_VERSION " loaded.");
 	return true;
 }
-//.obs_module_unload
+
 void obs_module_unload(void) {}

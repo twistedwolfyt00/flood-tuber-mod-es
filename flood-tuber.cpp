@@ -179,18 +179,10 @@ static void update_image(FloodImage *image, const char *path)
 				image->type = FloodImage::OBS_STANDARD;
 				flood_image_file_init(&image->obs_image, path);
 				flood_image_file_init_texture(&image->obs_image);
-#if LIBOBS_API_MAJOR_VER >= 33
-				bool is_gif = image->obs_image.image2.is_animated_gif;
-#else
-				bool is_gif = image->obs_image.image.is_animated_gif;
-#endif
-				if (is_gif) {
-					image->total_duration_sec = get_gif_duration_sec(path);
+				image->total_duration_sec = get_gif_duration_sec(path);
+				if (image->total_duration_sec > 0.0f) {
 					blog(LOG_INFO, "Loaded GIF: %s (duration: %.2fs)", path, image->total_duration_sec);
-				} else {
-					image->total_duration_sec = 0.0f;
 				}
-
 			}
 		}
 	}
@@ -199,7 +191,6 @@ static void update_image(FloodImage *image, const char *path)
 	image->seq_timer = 0.0f;
 	obs_leave_graphics();
 }
-
 static void collect_files_from_folder(const char *dir, std::vector<std::string> &out)
 {
 	os_dir_t *d = os_opendir(dir);
@@ -244,7 +235,6 @@ static void update_image_sequence_from_list(FloodImage *image, obs_data_t *setti
 			bool hidden = obs_data_get_bool(item, "hidden");
 			if (!hidden && val && *val) {
 				if (os_file_exists(val)) {
-					// Check if directory or file
 					os_dir_t *test_dir = os_opendir(val);
 					if (test_dir) {
 						os_closedir(test_dir);
@@ -284,6 +274,7 @@ static void update_image_sequence_from_list(FloodImage *image, obs_data_t *setti
 	image->seq_timer = 0.0f;
 	obs_leave_graphics();
 }
+
 static void update_image_setting(FloodImage *image, obs_data_t *settings, const char *setting_key)
 {
 	const char *path = obs_data_get_string(settings, setting_key);
@@ -326,19 +317,13 @@ static void flood_image_rewind(FloodImage *img)
 	img->seq_index = 0;
 	img->seq_timer = 0.0f;
 
-#if LIBOBS_API_MAJOR_VER >= 33
-	bool is_gif = img->obs_image.image2.is_animated_gif;
-#else
-	bool is_gif = img->obs_image.image.is_animated_gif;
-#endif
-	if (img->type == FloodImage::OBS_STANDARD && is_gif && !img->source_path.empty()) {
+	if (img->type == FloodImage::OBS_STANDARD && img->total_duration_sec > 0.0f && !img->source_path.empty()) {
 		obs_enter_graphics();
 		flood_image_file_free(&img->obs_image);
 		flood_image_file_init(&img->obs_image, img->source_path.c_str());
 		flood_image_file_init_texture(&img->obs_image);
 		obs_leave_graphics();
 	}
-
 }
 
 static void flood_image_tick(FloodImage *img, uint64_t elapsed_ns, float seconds, float seq_frame_time) {
@@ -403,7 +388,6 @@ static uint32_t flood_image_get_height(FloodImage *img) {
 	}
 	return img->obs_image.cy;
 }
-
 static void audio_callback(void *data_ptr, obs_source_t *source, const struct audio_data *audio_data, bool muted)
 {
 	struct flood_tuber_data *data = (struct flood_tuber_data *)data_ptr;
@@ -753,6 +737,7 @@ static void flood_tuber_update(void *data_ptr, obs_data_t *settings)
 	data->time_until_next_action = compute_random_interval(data->action_interval_min, data->action_interval_max);
 	data->time_until_next_blink = compute_random_interval(data->blink_interval_min, data->blink_interval_max);
 }
+
 static float compute_action_target_duration(struct flood_tuber_data *data, int slot_idx)
 {
 	if (!data->action_auto_duration) {

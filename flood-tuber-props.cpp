@@ -218,6 +218,10 @@ bool apply_avatar_to_settings(obs_data_t *settings, const char *avatar_name, boo
 			if (config_has_user_value(config, s, n))
 				set_int(k, config_get_int(config, s, n));
 		};
+		auto load_bool = [&](const char *s, const char *n, const char *k) {
+			if (config_has_user_value(config, s, n))
+				set_bool(k, config_get_bool(config, s, n));
+		};
 		auto load_str = [&](const char *s, const char *n, const char *k) {
 			if (config_has_user_value(config, s, n)) {
 				const char *v = config_get_string(config, s, n);
@@ -225,19 +229,20 @@ bool apply_avatar_to_settings(obs_data_t *settings, const char *avatar_name, boo
 			}
 		};
 
-		load_dbl("Audio",  "threshold",    "threshold");
-		load_int("Audio",  "release_delay","release_delay");
-		load_int("Blink",  "duration",     "blink_duration");
-		load_int("Blink",  "interval_min", "blink_interval_min");
-		load_int("Blink",  "interval_max", "blink_interval_max");
-		load_int("Action", "slot_count",   "action_slot_count");
-		load_int("Action", "seq_frame_ms", "action_seq_frame_ms");
-		load_int("Action", "duration",     "action_duration");
-		load_int("Action", "interval_min", "action_interval_min");
-		load_int("Action", "interval_max", "action_interval_max");
-		load_str("Motion", "type",         "motion_type");
-		load_int("Motion", "speed",        "motion_speed");
-		load_int("Motion", "strength",     "motion_strength");
+		load_dbl("Audio",  "threshold",     "threshold");
+		load_int("Audio",  "release_delay", "release_delay");
+		load_int("Blink",  "duration",      "blink_duration");
+		load_int("Blink",  "interval_min",  "blink_interval_min");
+		load_int("Blink",  "interval_max",  "blink_interval_max");
+		load_int("Action", "slot_count",    "action_slot_count");
+		load_bool("Action","auto_duration", "action_auto_duration");
+		load_int("Action", "seq_frame_ms",  "action_seq_frame_ms");
+		load_int("Action", "duration",      "action_duration");
+		load_int("Action", "interval_min",  "action_interval_min");
+		load_int("Action", "interval_max",  "action_interval_max");
+		load_str("Motion", "type",          "motion_type");
+		load_int("Motion", "speed",         "motion_speed");
+		load_int("Motion", "strength",      "motion_strength");
 
 		load_str("IdleMotion", "type",     "idle_motion_type");
 		load_int("IdleMotion", "speed",    "idle_motion_speed");
@@ -261,10 +266,19 @@ void flood_tuber_defaults(obs_data_t *settings)
 	obs_data_set_default_double(settings, "talking_speed",        0.10);
 
 	obs_data_set_default_int(settings, "action_slot_count",        1);
+	obs_data_set_default_bool(settings, "action_auto_duration",   true);
 	obs_data_set_default_int(settings, "action_seq_frame_ms",    100);
 	obs_data_set_default_int(settings, "action_duration",       4000);
 	obs_data_set_default_int(settings, "action_interval_min",   3000);
 	obs_data_set_default_int(settings, "action_interval_max",   5000);
+
+	obs_data_set_default_string(settings, "action_mode", "file");
+	for (int i = 2; i <= FLOOD_ACTION_SLOT_COUNT; i++) {
+		char mode_key[32];
+		snprintf(mode_key, sizeof(mode_key), "action_mode_%d", i);
+		obs_data_set_default_string(settings, mode_key, "file");
+	}
+
 	obs_data_set_default_int(settings, "blink_duration",         150);
 	obs_data_set_default_int(settings, "blink_interval_min",    2000);
 	obs_data_set_default_int(settings, "blink_interval_max",    8000);
@@ -330,7 +344,6 @@ static bool clear_talk_1_blink(obs_properties_t *, obs_property_t *, void *d) { 
 static bool clear_talk_2_blink(obs_properties_t *, obs_property_t *, void *d) { return clear_setting_helper(d, "path_talk_2_blink"); }
 static bool clear_talk_3(obs_properties_t *, obs_property_t *, void *d)       { return clear_setting_helper(d, "path_talk_3"); }
 static bool clear_talk_3_blink(obs_properties_t *, obs_property_t *, void *d) { return clear_setting_helper(d, "path_talk_3_blink"); }
-
 static void write_settings_ini(const char *dir_path, obs_data_t *settings)
 {
 	struct dstr ini_path = {0};
@@ -360,6 +373,8 @@ static void write_settings_ini(const char *dir_path, obs_data_t *settings)
 
 		config_set_int(config, "Action", "slot_count",
 			(int)obs_data_get_int(settings, "action_slot_count"));
+		config_set_bool(config, "Action", "auto_duration",
+			obs_data_get_bool(settings, "action_auto_duration"));
 		config_set_int(config, "Action", "seq_frame_ms",
 			(int)obs_data_get_int(settings, "action_seq_frame_ms"));
 		config_set_int(config, "Action", "duration",
@@ -445,7 +460,6 @@ static bool save_settings_to_avatar(obs_properties_t *props, obs_property_t *p, 
 		os_mkdirs(target_dir.array);
 
 		if (strcmp(source_dir, target_dir.array) != 0) {
-			BLOG(LOG_INFO, "save_settings: copying images from %s to %s", source_dir, target_dir.array);
 			const char *files[] = {
 				"idle.png", "blink.png", "action.png",
 				"action_2.png", "action_3.png", "action_4.png",
@@ -473,13 +487,12 @@ static bool save_settings_to_avatar(obs_properties_t *props, obs_property_t *p, 
 	}
 
 	write_settings_ini(target_dir.array, settings);
-	BLOG(LOG_INFO, "save_settings: saved to %s", target_dir.array);
-
 	dstr_free(&target_dir);
 	bfree(source_dir);
 	obs_data_release(settings);
 	return true;
 }
+
 static bool save_as_new_avatar(obs_properties_t *props, obs_property_t *p, void *data)
 {
 	(void)p;
@@ -491,22 +504,17 @@ static bool save_as_new_avatar(obs_properties_t *props, obs_property_t *p, void 
 
 	const char *raw_name = obs_data_get_string(settings, "new_avatar_name");
 	if (!raw_name || !*raw_name) {
-		BLOG(LOG_WARNING, "save_as_new: avatar name is empty");
 		obs_data_release(settings);
 		return false;
 	}
 
 	char *new_name = bstrdup(raw_name);
-
 	const char *custom = get_custom_dir(settings);
 	if (!custom) {
-		BLOG(LOG_WARNING, "save_as_new: no custom folder set");
 		bfree(new_name);
 		obs_data_release(settings);
 		return false;
 	}
-
-	BLOG(LOG_INFO, "save_as_new: saving '%s' to '%s'", new_name, custom);
 
 	struct dstr avatar_dir = {0};
 	dstr_copy(&avatar_dir, custom);
@@ -539,15 +547,11 @@ static bool save_as_new_avatar(obs_properties_t *props, obs_property_t *p, void 
 	for (int i = 0; img_map[i].key; i++) {
 		const char *src = obs_data_get_string(settings, img_map[i].key);
 		if (!src || !*src) continue;
-
 		struct dstr dst = {0};
 		dstr_copy(&dst, avatar_dir.array);
 		dstr_cat(&dst, "/");
 		dstr_cat(&dst, img_map[i].filename);
-		if (copy_file_safe(src, dst.array))
-			BLOG(LOG_DEBUG, "save_as_new: copied %s", img_map[i].filename);
-		else
-			BLOG(LOG_WARNING, "save_as_new: failed to copy %s", img_map[i].filename);
+		copy_file_safe(src, dst.array);
 		dstr_free(&dst);
 	}
 
@@ -562,8 +566,6 @@ static bool save_as_new_avatar(obs_properties_t *props, obs_property_t *p, void 
 	dstr_free(&avatar_dir);
 	bfree(new_name);
 	obs_data_release(settings);
-
-	BLOG(LOG_INFO, "save_as_new: complete");
 	return true;
 }
 
@@ -578,12 +580,10 @@ static bool open_library_folder(obs_properties_t *props, obs_property_t *p, void
 
 	const char *custom = get_custom_dir(settings);
 	if (custom) {
-		BLOG(LOG_INFO, "open_folder: opening %s", custom);
 		os_open_url_or_path(custom);
 	} else {
 		char *data_dir = obs_module_file("avatars");
 		if (data_dir) {
-			BLOG(LOG_INFO, "open_folder: no custom dir, opening built-in: %s", data_dir);
 			os_open_url_or_path(data_dir);
 			bfree(data_dir);
 		}
@@ -617,14 +617,14 @@ static void add_file_prop(obs_properties_t *props, const char *name, const char 
 static bool open_github_page(obs_properties_t *props, obs_property_t *p, void *data)
 {
 	(void)props; (void)p; (void)data;
-	os_open_url_or_path("https://github.com");
+	os_open_url_or_path("https://github.com/twistedwolfyt00/flood-tuber-mod-es");
 	return false;
 }
 
 static bool open_website_page(obs_properties_t *props, obs_property_t *p, void *data)
 {
 	(void)props; (void)p; (void)data;
-	os_open_url_or_path("https://floodtechlab.com");
+	os_open_url_or_path("https://github.com/twistedwolfyt00/flood-tuber-mod-es");
 	return false;
 }
 static bool on_motion_type_changed(obs_properties_t *props, obs_property_t *p,
@@ -658,24 +658,57 @@ static bool on_use_reference_height_changed(obs_properties_t *props, obs_propert
 	return true;
 }
 
-static bool on_action_slot_count_changed(obs_properties_t *props, obs_property_t *p,
-                                         obs_data_t *settings)
+static bool on_action_auto_duration_changed(obs_properties_t *props, obs_property_t *p,
+                                            obs_data_t *settings)
 {
 	(void)p;
+	bool auto_dur = obs_data_get_bool(settings, "action_auto_duration");
+	obs_property_t *pdur = obs_properties_get(props, "action_duration");
+	if (pdur) obs_property_set_visible(pdur, !auto_dur);
+	return true;
+}
+
+static void update_action_slots_visibility(obs_properties_t *props, obs_data_t *settings)
+{
 	int count = (int)obs_data_get_int(settings, "action_slot_count");
 	if (count < 1) count = 1;
 	if (count > FLOOD_ACTION_SLOT_COUNT) count = FLOOD_ACTION_SLOT_COUNT;
 
-	for (int i = 2; i <= FLOOD_ACTION_SLOT_COUNT; i++) {
-		char path_key[32], clear_key[32];
-		snprintf(path_key, sizeof(path_key), "path_action_%d", i);
-		snprintf(clear_key, sizeof(clear_key), "clear_action_%d", i);
-		bool vis = (i <= count);
+	for (int i = 1; i <= FLOOD_ACTION_SLOT_COUNT; i++) {
+		char mode_key[32], path_key[32], clear_key[32], list_key[32];
+		if (i == 1) {
+			snprintf(mode_key, sizeof(mode_key), "action_mode");
+			snprintf(path_key, sizeof(path_key), "path_action");
+			snprintf(clear_key, sizeof(clear_key), "clear_action");
+			snprintf(list_key, sizeof(list_key), "seq_list_action");
+		} else {
+			snprintf(mode_key, sizeof(mode_key), "action_mode_%d", i);
+			snprintf(path_key, sizeof(path_key), "path_action_%d", i);
+			snprintf(clear_key, sizeof(clear_key), "clear_action_%d", i);
+			snprintf(list_key, sizeof(list_key), "seq_list_action_%d", i);
+		}
+
+		bool slot_enabled = (i <= count);
+		const char *mode = obs_data_get_string(settings, mode_key);
+		bool is_seq = (mode && strcmp(mode, "sequence") == 0);
+
+		obs_property_t *pm = obs_properties_get(props, mode_key);
 		obs_property_t *pp = obs_properties_get(props, path_key);
 		obs_property_t *pc = obs_properties_get(props, clear_key);
-		if (pp) obs_property_set_visible(pp, vis);
-		if (pc) obs_property_set_visible(pc, vis);
+		obs_property_t *pl = obs_properties_get(props, list_key);
+
+		if (pm) obs_property_set_visible(pm, slot_enabled);
+		if (pp) obs_property_set_visible(pp, slot_enabled && !is_seq);
+		if (pc) obs_property_set_visible(pc, slot_enabled && !is_seq);
+		if (pl) obs_property_set_visible(pl, slot_enabled && is_seq);
 	}
+}
+
+static bool on_action_slot_ui_changed(obs_properties_t *props, obs_property_t *p,
+                                      obs_data_t *settings)
+{
+	(void)p;
+	update_action_slots_visibility(props, settings);
 	return true;
 }
 
@@ -767,14 +800,9 @@ obs_properties_t *flood_tuber_properties(void *data)
 	add_file_prop(img, "path_blink",  obs_module_text("path_blink"),  obs_module_text("path_blink_tooltip"));
 	obs_properties_add_button2(img, "clear_blink",  clear_txt, clear_blink, data);
 
-	add_file_prop(img, "path_action", obs_module_text("path_action"), obs_module_text("path_action_tooltip"));
-	obs_properties_add_button2(img, "clear_action", clear_txt, clear_action, data);
-
-	obs_property_t *clear_action_fns[] = { NULL };
-	(void)clear_action_fns;
 	typedef bool (*clear_cb_t)(obs_properties_t *, obs_property_t *, void *);
-	clear_cb_t extra_clear_cbs[FLOOD_ACTION_SLOT_COUNT] = {
-		nullptr,
+	clear_cb_t action_clear_cbs[FLOOD_ACTION_SLOT_COUNT] = {
+		clear_action,
 		clear_action_2,
 		clear_action_3,
 		clear_action_4,
@@ -786,15 +814,42 @@ obs_properties_t *flood_tuber_properties(void *data)
 		clear_action_10
 	};
 
-	for (int i = 2; i <= FLOOD_ACTION_SLOT_COUNT; i++) {
-		char path_key[32], clear_key[32], label[96];
-		snprintf(path_key, sizeof(path_key), "path_action_%d", i);
-		snprintf(clear_key, sizeof(clear_key), "clear_action_%d", i);
-		snprintf(label, sizeof(label), "%s #%d", obs_module_text("path_action"), i);
-		add_file_prop(img, path_key, label, obs_module_text("path_action_tooltip"));
-		obs_properties_add_button2(img, clear_key, clear_txt, extra_clear_cbs[i - 1], data);
-	}
+	for (int i = 1; i <= FLOOD_ACTION_SLOT_COUNT; i++) {
+		char mode_key[32], path_key[32], clear_key[32], list_key[32];
+		char mode_label[96], file_label[96], list_label[96];
 
+		if (i == 1) {
+			snprintf(mode_key, sizeof(mode_key), "action_mode");
+			snprintf(path_key, sizeof(path_key), "path_action");
+			snprintf(clear_key, sizeof(clear_key), "clear_action");
+			snprintf(list_key, sizeof(list_key), "seq_list_action");
+			snprintf(mode_label, sizeof(mode_label), "%s", obs_module_text("action_mode"));
+			snprintf(file_label, sizeof(file_label), "%s", obs_module_text("path_action"));
+			snprintf(list_label, sizeof(list_label), "%s", obs_module_text("seq_list_action"));
+		} else {
+			snprintf(mode_key, sizeof(mode_key), "action_mode_%d", i);
+			snprintf(path_key, sizeof(path_key), "path_action_%d", i);
+			snprintf(clear_key, sizeof(clear_key), "clear_action_%d", i);
+			snprintf(list_key, sizeof(list_key), "seq_list_action_%d", i);
+			snprintf(mode_label, sizeof(mode_label), "%s #%d", obs_module_text("action_mode"), i);
+			snprintf(file_label, sizeof(file_label), "%s #%d", obs_module_text("path_action"), i);
+			snprintf(list_label, sizeof(list_label), "%s #%d", obs_module_text("seq_list_action"), i);
+		}
+
+		obs_property_t *pm = obs_properties_add_list(img, mode_key, mode_label,
+			OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
+		obs_property_list_add_string(pm, obs_module_text("action_mode_file"), "file");
+		obs_property_list_add_string(pm, obs_module_text("action_mode_sequence"), "sequence");
+		obs_property_set_modified_callback(pm, on_action_slot_ui_changed);
+
+		add_file_prop(img, path_key, file_label, obs_module_text("path_action_tooltip"));
+		obs_properties_add_button2(img, clear_key, clear_txt, action_clear_cbs[i - 1], data);
+
+		obs_property_t *pl = obs_properties_add_editable_list(img, list_key, list_label,
+			OBS_EDITABLE_LIST_TYPE_FILES,
+			"Image Files (*.bmp *.jpg *.jpeg *.tga *.png *.gif *.webp);;All Files (*.*)", NULL);
+		obs_property_set_long_description(pl, obs_module_text("seq_list_action_tooltip"));
+	}
 	add_file_prop(img, "path_talk_1",       obs_module_text("path_talk_1"),       obs_module_text("path_talk_1_tooltip"));
 	obs_properties_add_button2(img, "clear_talk_1",       clear_txt, clear_talk_1, data);
 	add_file_prop(img, "path_talk_1_blink", obs_module_text("path_talk_1_blink"), obs_module_text("path_talk_1_blink_tooltip"));
@@ -866,15 +921,20 @@ obs_properties_t *flood_tuber_properties(void *data)
 	obs_property_t *p_aslots = obs_properties_add_int(action,
 		"action_slot_count", obs_module_text("action_slot_count"), 1, FLOOD_ACTION_SLOT_COUNT, 1);
 	obs_property_set_long_description(p_aslots, obs_module_text("action_slot_count_tooltip"));
-	obs_property_set_modified_callback(p_aslots, on_action_slot_count_changed);
+	obs_property_set_modified_callback(p_aslots, on_action_slot_ui_changed);
 
-	obs_property_t *p_aseq = obs_properties_add_int(action,
-		"action_seq_frame_ms", obs_module_text("action_seq_frame_ms"), 10, 10000, 10);
-	obs_property_set_long_description(p_aseq, obs_module_text("action_seq_frame_ms_tooltip"));
+	obs_property_t *p_aauto = obs_properties_add_bool(action,
+		"action_auto_duration", obs_module_text("action_auto_duration"));
+	obs_property_set_long_description(p_aauto, obs_module_text("action_auto_duration_tooltip"));
+	obs_property_set_modified_callback(p_aauto, on_action_auto_duration_changed);
 
 	obs_property_t *p_adur = obs_properties_add_int(action,
 		"action_duration", obs_module_text("action_duration"), 0, 600000, 100);
 	obs_property_set_long_description(p_adur, obs_module_text("action_duration_tooltip"));
+
+	obs_property_t *p_aseq = obs_properties_add_int(action,
+		"action_seq_frame_ms", obs_module_text("action_seq_frame_ms"), 10, 10000, 10);
+	obs_property_set_long_description(p_aseq, obs_module_text("action_seq_frame_ms_tooltip"));
 
 	obs_property_t *p_amin = obs_properties_add_int(action,
 		"action_interval_min", obs_module_text("action_interval_min"), 0, 3600000, 1000);
@@ -949,7 +1009,8 @@ obs_properties_t *flood_tuber_properties(void *data)
 			on_motion_type_changed(props, p_mtype, settings);
 			on_idle_motion_type_changed(props, p_imtype, settings);
 			on_use_reference_height_changed(props, p_use_ref, settings);
-			on_action_slot_count_changed(props, p_aslots, settings);
+			on_action_auto_duration_changed(props, p_aauto, settings);
+			update_action_slots_visibility(props, settings);
 			obs_data_release(settings);
 		}
 	}
@@ -961,8 +1022,6 @@ obs_properties_t *flood_tuber_properties(void *data)
 
 	obs_properties_add_text(about, "about_version", NULL, OBS_TEXT_INFO);
 	obs_properties_add_text(about, "about_author",  NULL, OBS_TEXT_INFO);
-	obs_properties_add_button2(about, "about_website_btn",
-		obs_module_text("about_website_btn"), open_website_page, data);
 	obs_properties_add_button2(about, "about_github_btn",
 		obs_module_text("about_github_btn"), open_github_page, data);
 

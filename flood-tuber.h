@@ -10,14 +10,11 @@
 #include "webp-decoder.h"
 #include "apng-decoder.h"
 
-// FLOOD_TUBER_VERSION is defined by CMake via target_compile_definitions
 #ifndef FLOOD_TUBER_VERSION
 #define FLOOD_TUBER_VERSION "0.0.0"
 #endif
 #define BLOG(level, format, ...) blog(level, "[Flood-Tuber] " format, ##__VA_ARGS__)
 
-// OBS 33 removed the gs_image_file_* API in favor of gs_image_file_ex_*,
-// which takes an explicit alpha mode. Pick the right one at compile time.
 #if LIBOBS_API_MAJOR_VER >= 33
 typedef gs_image_file_ex_t flood_image_file_t;
 #define flood_image_file_init(image, file) gs_image_file_ex_init(image, file, GS_IMAGE_ALPHA_STRAIGHT)
@@ -34,52 +31,46 @@ typedef gs_image_file_t flood_image_file_t;
 #define flood_image_file_update_texture gs_image_file_update_texture
 #endif
 
-// Represents the current animation state of the avatar
 enum class AvatarState {
-	IDLE,       // Default state, no sound
-	TALKING,    // Sound detected, mouth open/animating
-	BLINKING,   // Temporary state for eye blink animation
-	ACTION      // Random action animation triggered periodically
+	IDLE,
+	TALKING,
+	BLINKING,
+	ACTION
 };
 
-// Types of motion effects applied when talking or idle
 enum class TalkingEffect {
 	NONE,
-	BOUNCE,     // Vertical jumping motion
-	SHAKE,      // Random jitter/vibration
-	OSCILLATING // Smooth figure-eight drift
+	BOUNCE,
+	SHAKE,
+	OSCILLATING
 };
 
-// Wrapper for different image types (OBS standard, Custom WebP/APNG, or Image Sequence)
 struct FloodImage {
 	enum Type {
-		OBS_STANDARD,  // Uses flood_image_file_t (GIF, JPEG, PNG, etc.)
-		CUSTOM_WEBP,   // Uses WebPDecoder
-		CUSTOM_APNG,   // Uses APNGDecoder
-		IMAGE_SEQUENCE // Uses a numbered sequence of static image files
+		OBS_STANDARD,
+		CUSTOM_WEBP,
+		CUSTOM_APNG,
+		IMAGE_SEQUENCE
 	} type;
 
-	// Standard OBS loader
 	flood_image_file_t obs_image;
+	std::string source_path;
 
-	// Custom decoders
 	WebPDecoder* webp_decoder = nullptr;
 	APNGDecoder* apng_decoder = nullptr;
 
-	// Image sequence textures
 	std::vector<flood_image_file_t> seq_images;
 	size_t seq_index = 0;
 	float seq_timer = 0.0f;
 
-	// Animation state for custom decoders
 	uint64_t anim_time_ns = 0;
+	float total_duration_sec = 0.0f; // Detected full cycle duration (0 if static)
 
 	FloodImage() {
 		type = OBS_STANDARD;
 		flood_image_file_init(&obs_image, NULL);
 	}
 
-	// Helper: Free resources
 	void Free() {
 		if (webp_decoder) {
 			delete webp_decoder;
@@ -96,6 +87,8 @@ struct FloodImage {
 		seq_index = 0;
 		seq_timer = 0.0f;
 		anim_time_ns = 0;
+		total_duration_sec = 0.0f;
+		source_path.clear();
 
 		flood_image_file_free(&obs_image);
 		type = OBS_STANDARD;
@@ -107,7 +100,6 @@ struct FloodImage {
 
 struct flood_tuber_data;
 
-// Slot hotkey: stores its plugin instance and slot index (1..10)
 struct flood_slot_hotkey {
 	struct flood_tuber_data *tuber;
 	int index;
@@ -115,56 +107,51 @@ struct flood_slot_hotkey {
 };
 
 struct flood_tuber_data {
-	obs_source_t *source;             // The OBS source instance for this plugin
-	obs_weak_source_t *audio_source;  // Mic source, resolved by name after startup
-	// -- Hotkeys --
-	obs_hotkey_id hotkey_next;        // Avatar Next
-	obs_hotkey_id hotkey_prev;        // Avatar Prev
+	obs_source_t *source;
+	obs_weak_source_t *audio_source;
+	obs_hotkey_id hotkey_next;
+	obs_hotkey_id hotkey_prev;
 	struct flood_slot_hotkey slot_hotkeys[FLOOD_SLOT_COUNT];
 	char audio_source_name[256];
 	uint64_t capture_check_time;
 
-	// -- Image Assets (Using Wrapper) --
+	// -- Image Assets --
 	FloodImage image_idle;
 	FloodImage image_blink;
-	FloodImage image_actions[FLOOD_ACTION_SLOT_COUNT]; // Dynamic idle action slots (1..10)
+	FloodImage image_actions[FLOOD_ACTION_SLOT_COUNT];
 	FloodImage image_talking_1;
 	FloodImage image_talking_2;
 	FloodImage image_talking_3;
-
-	// Variants for blinking while talking
 	FloodImage image_talking_1_blink;
 	FloodImage image_talking_2_blink;
 	FloodImage image_talking_3_blink;
 
 	// -- User Configuration --
-	float threshold;             // Audio dB threshold to trigger talking state
-	float release_delay;         // Time in seconds to hold talking state after silence
-	int action_slot_count;       // Number of enabled idle action slots (1..10)
-	int active_action_index;     // Index (0..9) of the currently playing idle action
-	float action_seq_frame_time; // Seconds per frame when playing an image sequence
-	float action_interval_min;   // Min time in silence before triggering an action
-	float action_interval_max;   // Max time in silence before triggering an action
-	float action_duration;       // Duration of the action animation
-	float blink_interval_min;    // Min time between blinks
-	float blink_interval_max;    // Max time between blinks
-	float blink_duration;        // Duration of a blink
+	float threshold;
+	float release_delay;
+	int action_slot_count;
+	int active_action_index;
+	bool action_auto_duration;     // Auto-play full GIF/WebP/APNG/sequence cycle
+	float action_seq_frame_time;   // Seconds per frame in image sequence
+	float action_interval_min;
+	float action_interval_max;
+	float action_duration;
+	float active_action_target_dur; // Computed duration for the currently playing action
+	float blink_interval_min;
+	float blink_interval_max;
+	float blink_duration;
 
 	// -- Runtime State --
 	AvatarState current_state;
-
-	float timer_release_hold;  // Timer for keeping mouth open briefly after sound stops
-	float timer_action;        // Timer for tracking action intervals
-	float timer_blink;         // Timer for tracking blink intervals
-	float timer_talk_anim;     // Timer for switching talking frames
-
-	float time_until_next_action; // Randomized target time for next action
-	float time_until_next_blink;  // Randomized target time for next blink
-
-	int talking_frame_index;   // Current talking frame index (0, 1, or 2)
-	bool is_blinking_now;      // True if currently in a blink phase
-
-	volatile float current_db; // Current audio level in decibels
+	float timer_release_hold;
+	float timer_action;
+	float timer_blink;
+	float timer_talk_anim;
+	float time_until_next_action;
+	float time_until_next_blink;
+	int talking_frame_index;
+	bool is_blinking_now;
+	volatile float current_db;
 
 	// -- Talking Motion Effects --
 	TalkingEffect talk_effect;
@@ -178,11 +165,11 @@ struct flood_tuber_data {
 
 	// -- Shared Rendering & Motion State --
 	bool mirror;
-	float talk_interval;       // Time in seconds between talking frames (default 0.10f)
-	float timer_effect;        // Continuous timer for sin/cos motion calculations
-	bool was_talking_effect;   // Tracks state transitions to reset effect timer smoothly
-	float offset_x;            // Calculated X offset for rendering
-	float offset_y;            // Calculated Y offset for rendering
-	bool use_reference_height; // Optional fixed display height mode for hotkey switching
-	uint32_t reference_height; // Common display height (px) when use_reference_height is enabled
+	float talk_interval;
+	float timer_effect;
+	bool was_talking_effect;
+	float offset_x;
+	float offset_y;
+	bool use_reference_height;
+	uint32_t reference_height;
 };

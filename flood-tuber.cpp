@@ -17,7 +17,6 @@
 #define STRCMPI strcasecmp
 #endif
 
-// Validate file headers to prevent crashes (e.g. renamed .txt files)
 static bool check_file_signature(const char *path) {
 	if (!path || !*path) return false;
 
@@ -30,25 +29,21 @@ static bool check_file_signature(const char *path) {
 
 	if (len < 4) return false;
 
-	// Check GIF: "GIF87a" or "GIF89a"
 	if (len >= 6 && sig[0] == 'G' && sig[1] == 'I' && sig[2] == 'F' &&
 		sig[3] == '8' && (sig[4] == '7' || sig[4] == '9') && sig[5] == 'a') {
 		return true;
 	}
 
-	// Check PNG: 89 50 4E 47 0D 0A 1A 0A
 	if (len >= 8 && sig[0] == 0x89 && sig[1] == 0x50 && sig[2] == 0x4E && sig[3] == 0x47 &&
 		sig[4] == 0x0D && sig[5] == 0x0A && sig[6] == 0x1A && sig[7] == 0x0A) {
 		return true;
 	}
 
-	// Check WebP: RIFF .... WEBP
 	if (len >= 12 && sig[0] == 'R' && sig[1] == 'I' && sig[2] == 'F' && sig[3] == 'F' &&
 		sig[8] == 'W' && sig[9] == 'E' && sig[10] == 'B' && sig[11] == 'P') {
 		return true;
 	}
 
-	// Check JPEG: FF D8 FF
 	if (len >= 3 && sig[0] == 0xFF && sig[1] == 0xD8 && sig[2] == 0xFF) {
 		return true;
 	}
@@ -61,138 +56,93 @@ static bool check_file_signature(const char *path) {
 	return true;
 }
 
-// Detects if a file belongs to a numbered image sequence (e.g. frame_01.png, anim1.png)
-// and collects all matching numbered files in the same directory sorted numerically.
-static std::vector<std::string> detect_image_sequence(const char *path)
+// Calculates total duration of a GIF file by summing Graphic Control Extension delays
+static float get_gif_duration_sec(const char *path)
 {
-	std::vector<std::string> result;
-	if (!path || !*path) return result;
+	FILE *f = os_fopen(path, "rb");
+	if (!f) return 0.0f;
 
-	std::string full(path);
-	for (char &c : full) {
-		if (c == '\\') c = '/';
+	fseek(f, 0, SEEK_END);
+	long size = ftell(f);
+	if (size <= 13 || size > 50 * 1024 * 1024) {
+		fclose(f);
+		return 0.0f;
+	}
+	fseek(f, 0, SEEK_SET);
+
+	std::vector<unsigned char> buf((size_t)size);
+	if (fread(buf.data(), 1, (size_t)size, f) != (size_t)size) {
+		fclose(f);
+		return 0.0f;
+	}
+	fclose(f);
+
+	if (buf[0] != 'G' || buf[1] != 'I' || buf[2] != 'F') return 0.0f;
+
+	size_t pos = 6;
+	unsigned char packed = buf[pos + 4];
+	pos += 7;
+	if (packed & 0x80) {
+		size_t gct_size = 3 * (1ULL << ((packed & 0x07) + 1));
+		pos += gct_size;
 	}
 
-	size_t slash = full.find_last_of('/');
-	std::string dir = (slash != std::string::npos) ? full.substr(0, slash) : ".";
-	std::string filename = (slash != std::string::npos) ? full.substr(slash + 1) : full;
+	uint64_t total_cs = 0; // centiseconds (1/100 s)
+	int frame_count = 0;
 
-	size_t dot = filename.find_last_of('.');
-	if (dot == std::string::npos || dot == 0) return result;
-
-	std::string stem = filename.substr(0, dot);
-	std::string ext = filename.substr(dot);
-
-	// Only scan sequences for static-capable extensions
-	if (STRCMPI(ext.c_str(), ".png") != 0 &&
-		STRCMPI(ext.c_str(), ".jpg") != 0 &&
-		STRCMPI(ext.c_str(), ".jpeg") != 0 &&
-		STRCMPI(ext.c_str(), ".bmp") != 0 &&
-		STRCMPI(ext.c_str(), ".tga") != 0) {
-		return result;
-	}
-
-	// Find trailing digits in stem
-	size_t num_end = stem.size();
-	size_t num_start = num_end;
-	while (num_start > 0 && std::isdigit((unsigned char)stem[num_start - 1])) {
-		num_start--;
-	}
-
-	if (num_start == num_end) return result; // No trailing digits
-
-	std::string prefix = stem.substr(0, num_start);
-
-	os_dir_t *d = os_opendir(dir.c_str());
-	if (!d) return result;
-
-	struct SeqEntry {
-		long long num;
-		std::string filepath;
-	};
-	std::vector<SeqEntry> entries;
-
-	struct os_dirent *ent;
-	while ((ent = os_readdir(d)) != NULL) {
-		if (ent->directory || ent->d_name[0] == '.') continue;
-
-		std::string name(ent->d_name);
-		size_t edot = name.find_last_of('.');
-		if (edot == std::string::npos) continue;
-
-		std::string estem = name.substr(0, edot);
-		std::string eext = name.substr(edot);
-
-		if (STRCMPI(eext.c_str(), ext.c_str()) != 0) continue;
-		if (estem.size() <= prefix.size()) continue;
-		if (estem.compare(0, prefix.size(), prefix) != 0) continue;
-
-		std::string digits = estem.substr(prefix.size());
-		bool all_digits = true;
-		for (char c : digits) {
-			if (!std::isdigit((unsigned char)c)) {
-				all_digits = false;
-				break;
+	while (pos < buf.size()) {
+		unsigned char block = buf[pos++];
+		if (block == 0x3B) { // Trailer
+			break;
+		} else if (block == 0x21) { // Extension
+			if (pos >= buf.size()) break;
+			unsigned char label = buf[pos++];
+			if (label == 0xF9 && pos + 5 <= buf.size()) { // Graphic Control Extension
+				unsigned char block_size = buf[pos];
+				if (block_size == 4) {
+					uint16_t delay = (uint16_t)buf[pos + 2] | ((uint16_t)buf[pos + 3] << 8);
+					if (delay == 0) delay = 10; // Browser/OBS default 100ms for 0-delay frames
+					total_cs += delay;
+				}
 			}
+			// Skip sub-blocks
+			while (pos < buf.size()) {
+				unsigned char sub_len = buf[pos++];
+				if (sub_len == 0) break;
+				pos += sub_len;
+			}
+		} else if (block == 0x2C) { // Image Descriptor
+			if (pos + 9 > buf.size()) break;
+			unsigned char lpacked = buf[pos + 8];
+			pos += 9;
+			if (lpacked & 0x80) {
+				size_t lct_size = 3 * (1ULL << ((lpacked & 0x07) + 1));
+				pos += lct_size;
+			}
+			if (pos >= buf.size()) break;
+			pos++; // LZW min code size
+			while (pos < buf.size()) {
+				unsigned char sub_len = buf[pos++];
+				if (sub_len == 0) break;
+				pos += sub_len;
+			}
+			frame_count++;
+		} else {
+			break;
 		}
-		if (!all_digits) continue;
-
-		long long val = std::strtoll(digits.c_str(), nullptr, 10);
-		entries.push_back({val, dir + "/" + name});
-	}
-	os_closedir(d);
-
-	if (entries.size() > 1) {
-		std::sort(entries.begin(), entries.end(), [](const SeqEntry &a, const SeqEntry &b) {
-			if (a.num != b.num) return a.num < b.num;
-			return a.filepath < b.filepath;
-		});
-		for (const auto &e : entries) {
-			result.push_back(e.filepath);
-		}
 	}
 
-	return result;
+	if (frame_count <= 1) return 0.0f;
+	return (float)total_cs / 100.0f;
 }
 
-static void load_sequence_or_standard(FloodImage *image, const char *path, bool allow_sequence)
-{
-	std::vector<std::string> seq_files;
-	if (allow_sequence) {
-		seq_files = detect_image_sequence(path);
-	}
-
-	if (seq_files.size() > 1) {
-		image->type = FloodImage::IMAGE_SEQUENCE;
-		for (const auto &f : seq_files) {
-			if (!check_file_signature(f.c_str())) continue;
-			flood_image_file_t frame_img;
-			flood_image_file_init(&frame_img, f.c_str());
-			flood_image_file_init_texture(&frame_img);
-			if (frame_img.texture) {
-				image->seq_images.push_back(frame_img);
-			} else {
-				flood_image_file_free(&frame_img);
-			}
-		}
-		if (!image->seq_images.empty()) {
-			blog(LOG_INFO, "Loaded Image Sequence (%zu frames) starting at: %s", image->seq_images.size(), path);
-			return;
-		}
-	}
-
-	image->type = FloodImage::OBS_STANDARD;
-	flood_image_file_init(&image->obs_image, path);
-	flood_image_file_init_texture(&image->obs_image);
-}
-
-// Loads an image file (or image sequence if allow_sequence is true) and initializes its texture
-static void update_image(FloodImage *image, const char *path, bool allow_sequence = false)
+static void update_image(FloodImage *image, const char *path)
 {
 	obs_enter_graphics();
 	image->Free();
 
 	if (path && *path) {
+		image->source_path = path;
 		if (!check_file_signature(path)) {
 			blog(LOG_WARNING, "Invalid file signature (corrupt or fake file?): %s", path);
 		} else {
@@ -206,20 +156,35 @@ static void update_image(FloodImage *image, const char *path, bool allow_sequenc
 					blog(LOG_WARNING, "Failed to load WebP: %s", path);
 					image->Free();
 				} else {
-					blog(LOG_INFO, "Loaded WebP: %s", path);
+					uint64_t dur_ms = image->webp_decoder->GetTotalDuration();
+					image->total_duration_sec = (dur_ms > 0) ? ((float)dur_ms / 1000.0f) : 0.0f;
+					blog(LOG_INFO, "Loaded WebP: %s (duration: %.2fs)", path, image->total_duration_sec);
 				}
 			} else if (ext && (STRCMPI(ext, ".apng") == 0 || STRCMPI(ext, ".png") == 0)) {
 				APNGDecoder *temp_decoder = new APNGDecoder();
 				if (temp_decoder->Load(path) && temp_decoder->IsAnimated()) {
 					image->type = FloodImage::CUSTOM_APNG;
 					image->apng_decoder = temp_decoder;
-					blog(LOG_INFO, "Loaded Animated PNG: %s", path);
+					uint64_t dur_ms = temp_decoder->GetTotalDuration();
+					image->total_duration_sec = (dur_ms > 0) ? ((float)dur_ms / 1000.0f) : 0.0f;
+					blog(LOG_INFO, "Loaded Animated PNG: %s (duration: %.2fs)", path, image->total_duration_sec);
 				} else {
 					delete temp_decoder;
-					load_sequence_or_standard(image, path, allow_sequence);
+					image->type = FloodImage::OBS_STANDARD;
+					flood_image_file_init(&image->obs_image, path);
+					flood_image_file_init_texture(&image->obs_image);
+					image->total_duration_sec = 0.0f;
 				}
 			} else {
-				load_sequence_or_standard(image, path, allow_sequence);
+				image->type = FloodImage::OBS_STANDARD;
+				flood_image_file_init(&image->obs_image, path);
+				flood_image_file_init_texture(&image->obs_image);
+				if (image->obs_image.image.is_animated_gif) {
+					image->total_duration_sec = get_gif_duration_sec(path);
+					blog(LOG_INFO, "Loaded GIF: %s (duration: %.2fs)", path, image->total_duration_sec);
+				} else {
+					image->total_duration_sec = 0.0f;
+				}
 			}
 		}
 	}
@@ -229,7 +194,91 @@ static void update_image(FloodImage *image, const char *path, bool allow_sequenc
 	obs_leave_graphics();
 }
 
-static void update_image_setting(FloodImage *image, obs_data_t *settings, const char *setting_key, bool allow_sequence = false)
+static void collect_files_from_folder(const char *dir, std::vector<std::string> &out)
+{
+	os_dir_t *d = os_opendir(dir);
+	if (!d) return;
+
+	std::vector<std::string> files;
+	struct os_dirent *ent;
+	while ((ent = os_readdir(d)) != NULL) {
+		if (ent->directory || ent->d_name[0] == '.') continue;
+		const char *ext = strrchr(ent->d_name, '.');
+		if (!ext) continue;
+		if (STRCMPI(ext, ".png") == 0 || STRCMPI(ext, ".jpg") == 0 ||
+			STRCMPI(ext, ".jpeg") == 0 || STRCMPI(ext, ".bmp") == 0 ||
+			STRCMPI(ext, ".tga") == 0 || STRCMPI(ext, ".webp") == 0 ||
+			STRCMPI(ext, ".gif") == 0) {
+			std::string full = std::string(dir) + "/" + ent->d_name;
+			files.push_back(full);
+		}
+	}
+	os_closedir(d);
+
+	std::sort(files.begin(), files.end());
+	for (const auto &f : files) {
+		out.push_back(f);
+	}
+}
+
+// Loads a list of images from an OBS editable list array into an IMAGE_SEQUENCE FloodImage
+static void update_image_sequence_from_list(FloodImage *image, obs_data_t *settings, const char *list_key)
+{
+	obs_enter_graphics();
+	image->Free();
+
+	obs_data_array_t *arr = obs_data_get_array(settings, list_key);
+	if (arr) {
+		std::vector<std::string> file_paths;
+		size_t count = obs_data_array_count(arr);
+		for (size_t i = 0; i < count; i++) {
+			obs_data_t *item = obs_data_array_item(arr, i);
+			if (!item) continue;
+			const char *val = obs_data_get_string(item, "value");
+			bool hidden = obs_data_get_bool(item, "hidden");
+			if (!hidden && val && *val) {
+				if (os_file_exists(val)) {
+					// Check if directory or file
+					os_dir_t *test_dir = os_opendir(val);
+					if (test_dir) {
+						os_closedir(test_dir);
+						collect_files_from_folder(val, file_paths);
+					} else {
+						file_paths.emplace_back(val);
+					}
+				}
+			}
+			obs_data_release(item);
+		}
+		obs_data_array_release(arr);
+
+		if (!file_paths.empty()) {
+			image->type = FloodImage::IMAGE_SEQUENCE;
+			for (const auto &f : file_paths) {
+				if (!check_file_signature(f.c_str())) continue;
+				flood_image_file_t frame_img;
+				flood_image_file_init(&frame_img, f.c_str());
+				flood_image_file_init_texture(&frame_img);
+				if (frame_img.texture) {
+					image->seq_images.push_back(frame_img);
+				} else {
+					flood_image_file_free(&frame_img);
+				}
+			}
+			if (image->seq_images.empty()) {
+				image->type = FloodImage::OBS_STANDARD;
+			} else {
+				blog(LOG_INFO, "Loaded Sequence List (%zu frames) from '%s'", image->seq_images.size(), list_key);
+			}
+		}
+	}
+
+	image->anim_time_ns = 0;
+	image->seq_index = 0;
+	image->seq_timer = 0.0f;
+	obs_leave_graphics();
+}
+static void update_image_setting(FloodImage *image, obs_data_t *settings, const char *setting_key)
 {
 	const char *path = obs_data_get_string(settings, setting_key);
 	if (path && *path && !os_file_exists(path)) {
@@ -251,7 +300,7 @@ static void update_image_setting(FloodImage *image, obs_data_t *settings, const 
 			if (new_path && os_file_exists(new_path)) {
 				BLOG(LOG_INFO, "Migrated legacy avatar path '%s' -> '%s'", path, new_path);
 				obs_data_set_string(settings, setting_key, new_path);
-				update_image(image, new_path, allow_sequence);
+				update_image(image, new_path);
 				bfree(new_path);
 				dstr_free(&norm);
 				return;
@@ -261,7 +310,23 @@ static void update_image_setting(FloodImage *image, obs_data_t *settings, const 
 		}
 		dstr_free(&norm);
 	}
-	update_image(image, path, allow_sequence);
+	update_image(image, path);
+}
+
+// Rewinds an animation (GIF, WebP, APNG, or Sequence) cleanly back to frame 0
+static void flood_image_rewind(FloodImage *img)
+{
+	img->anim_time_ns = 0;
+	img->seq_index = 0;
+	img->seq_timer = 0.0f;
+
+	if (img->type == FloodImage::OBS_STANDARD && img->obs_image.image.is_animated_gif && !img->source_path.empty()) {
+		obs_enter_graphics();
+		flood_image_file_free(&img->obs_image);
+		flood_image_file_init(&img->obs_image, img->source_path.c_str());
+		flood_image_file_init_texture(&img->obs_image);
+		obs_leave_graphics();
+	}
 }
 
 static void flood_image_tick(FloodImage *img, uint64_t elapsed_ns, float seconds, float seq_frame_time) {
@@ -287,6 +352,7 @@ static void flood_image_tick(FloodImage *img, uint64_t elapsed_ns, float seconds
 		flood_image_file_update_texture(&img->obs_image);
 	}
 }
+
 static gs_texture_t* flood_image_get_texture(FloodImage *img) {
 	if (img->type == FloodImage::CUSTOM_WEBP && img->webp_decoder) {
 		return img->webp_decoder->GetTextureForTime(img->anim_time_ns / 1000000ULL);
@@ -326,7 +392,6 @@ static uint32_t flood_image_get_height(FloodImage *img) {
 	return img->obs_image.cy;
 }
 
-// Callback: Processes audio data to calculate volume levels (dB)
 static void audio_callback(void *data_ptr, obs_source_t *source, const struct audio_data *audio_data, bool muted)
 {
 	struct flood_tuber_data *data = (struct flood_tuber_data *)data_ptr;
@@ -352,8 +417,6 @@ static void audio_callback(void *data_ptr, obs_source_t *source, const struct au
 	else
 		data->current_db = -100.0f;
 }
-
-// ── Hotkeys: Avatar Switching ─────────────────────────────────────────────
 
 static void copy_audio_keys(obs_data_t *from, obs_data_t *to)
 {
@@ -484,7 +547,9 @@ static void *flood_tuber_create(obs_data_t *settings, obs_source_t *source)
 	data->talking_frame_index = 0;
 	data->active_action_index = 0;
 	data->action_slot_count = 1;
+	data->action_auto_duration = true;
 	data->action_seq_frame_time = 0.10f;
+	data->active_action_target_dur = 0.0f;
 	data->timer_release_hold = 0.0f;
 	data->timer_action = 0.0f;
 	data->timer_blink = 0.0f;
@@ -589,23 +654,36 @@ static void flood_tuber_update(void *data_ptr, obs_data_t *settings)
 {
 	struct flood_tuber_data *data = (struct flood_tuber_data *)data_ptr;
 
-	update_image_setting(&data->image_idle, settings, "path_idle", false);
-	update_image_setting(&data->image_blink, settings, "path_blink", false);
+	update_image_setting(&data->image_idle, settings, "path_idle");
+	update_image_setting(&data->image_blink, settings, "path_blink");
 
-	// Load all idle action slots (Slot 1 keeps "path_action" for backward compatibility)
-	update_image_setting(&data->image_actions[0], settings, "path_action", true);
-	for (int i = 1; i < FLOOD_ACTION_SLOT_COUNT; i++) {
-		char key[32];
-		snprintf(key, sizeof(key), "path_action_%d", i + 1);
-		update_image_setting(&data->image_actions[i], settings, key, true);
+	// Load all idle action slots (file mode or sequence list mode)
+	for (int i = 0; i < FLOOD_ACTION_SLOT_COUNT; i++) {
+		char mode_key[32], path_key[32], list_key[32];
+		if (i == 0) {
+			snprintf(mode_key, sizeof(mode_key), "action_mode");
+			snprintf(path_key, sizeof(path_key), "path_action");
+			snprintf(list_key, sizeof(list_key), "seq_list_action");
+		} else {
+			snprintf(mode_key, sizeof(mode_key), "action_mode_%d", i + 1);
+			snprintf(path_key, sizeof(path_key), "path_action_%d", i + 1);
+			snprintf(list_key, sizeof(list_key), "seq_list_action_%d", i + 1);
+		}
+
+		const char *mode = obs_data_get_string(settings, mode_key);
+		if (mode && strcmp(mode, "sequence") == 0) {
+			update_image_sequence_from_list(&data->image_actions[i], settings, list_key);
+		} else {
+			update_image_setting(&data->image_actions[i], settings, path_key);
+		}
 	}
 
-	update_image_setting(&data->image_talking_1, settings, "path_talk_1", false);
-	update_image_setting(&data->image_talking_2, settings, "path_talk_2", false);
-	update_image_setting(&data->image_talking_3, settings, "path_talk_3", false);
-	update_image_setting(&data->image_talking_1_blink, settings, "path_talk_1_blink", false);
-	update_image_setting(&data->image_talking_2_blink, settings, "path_talk_2_blink", false);
-	update_image_setting(&data->image_talking_3_blink, settings, "path_talk_3_blink", false);
+	update_image_setting(&data->image_talking_1, settings, "path_talk_1");
+	update_image_setting(&data->image_talking_2, settings, "path_talk_2");
+	update_image_setting(&data->image_talking_3, settings, "path_talk_3");
+	update_image_setting(&data->image_talking_1_blink, settings, "path_talk_1_blink");
+	update_image_setting(&data->image_talking_2_blink, settings, "path_talk_2_blink");
+	update_image_setting(&data->image_talking_3_blink, settings, "path_talk_3_blink");
 
 	data->threshold = (float)obs_data_get_double(settings, "threshold");
 	data->release_delay = (float)obs_data_get_int(settings, "release_delay") / 1000.0f;
@@ -614,6 +692,8 @@ static void flood_tuber_update(void *data_ptr, obs_data_t *settings)
 	if (slot_count < 1) slot_count = 1;
 	if (slot_count > FLOOD_ACTION_SLOT_COUNT) slot_count = FLOOD_ACTION_SLOT_COUNT;
 	data->action_slot_count = slot_count;
+
+	data->action_auto_duration = obs_data_get_bool(settings, "action_auto_duration");
 
 	int seq_ms = (int)obs_data_get_int(settings, "action_seq_frame_ms");
 	if (seq_ms < 10) seq_ms = 10;
@@ -661,8 +741,25 @@ static void flood_tuber_update(void *data_ptr, obs_data_t *settings)
 	data->time_until_next_action = compute_random_interval(data->action_interval_min, data->action_interval_max);
 	data->time_until_next_blink = compute_random_interval(data->blink_interval_min, data->blink_interval_max);
 }
+static float compute_action_target_duration(struct flood_tuber_data *data, int slot_idx)
+{
+	if (!data->action_auto_duration) {
+		return data->action_duration;
+	}
 
-// Main Tick: Handles state logic (Idle/Talking switching, timers for blinking and actions)
+	FloodImage *img = &data->image_actions[slot_idx];
+	if (img->type == FloodImage::IMAGE_SEQUENCE && !img->seq_images.empty()) {
+		float frame_dt = (data->action_seq_frame_time >= 0.01f) ? data->action_seq_frame_time : 0.10f;
+		return (float)img->seq_images.size() * frame_dt;
+	}
+
+	if (img->total_duration_sec > 0.0f) {
+		return img->total_duration_sec;
+	}
+
+	return data->action_duration;
+}
+
 static void flood_tuber_tick(void *data_ptr, float seconds)
 {
 	struct flood_tuber_data *data = (struct flood_tuber_data *)data_ptr;
@@ -716,7 +813,7 @@ static void flood_tuber_tick(void *data_ptr, float seconds)
 	if (data->current_state != AvatarState::TALKING) {
 		if (data->current_state == AvatarState::ACTION) {
 			data->timer_action += seconds;
-			if (data->timer_action >= data->action_duration) {
+			if (data->timer_action >= data->active_action_target_dur) {
 				data->current_state = AvatarState::IDLE;
 				data->timer_action = 0.0f;
 				data->time_until_next_action = compute_random_interval(data->action_interval_min, data->action_interval_max);
@@ -725,12 +822,14 @@ static void flood_tuber_tick(void *data_ptr, float seconds)
 			data->timer_action += seconds;
 			if (data->timer_action >= data->time_until_next_action) {
 				int chosen = pick_random_action_slot(data);
-				if (chosen >= 0 && data->action_duration > 0.0f) {
-					data->active_action_index = chosen;
-					data->image_actions[chosen].anim_time_ns = 0;
-					data->image_actions[chosen].seq_index = 0;
-					data->image_actions[chosen].seq_timer = 0.0f;
-					data->current_state = AvatarState::ACTION;
+				if (chosen >= 0) {
+					float target_dur = compute_action_target_duration(data, chosen);
+					if (target_dur > 0.0f) {
+						data->active_action_index = chosen;
+						data->active_action_target_dur = target_dur;
+						flood_image_rewind(&data->image_actions[chosen]);
+						data->current_state = AvatarState::ACTION;
+					}
 				}
 				data->timer_action = 0.0f;
 				if (data->current_state != AvatarState::ACTION) {
@@ -793,7 +892,6 @@ static void flood_tuber_tick(void *data_ptr, float seconds)
 		data->timer_effect = 0.0f;
 	}
 
-	// Smooth easing / interpolation between Talking and Idle states
 	float blend = 1.0f - expf(-18.0f * seconds);
 	if (blend > 1.0f) blend = 1.0f;
 	data->offset_x += (target_x - data->offset_x) * blend;
@@ -813,6 +911,7 @@ static void flood_tuber_reference_size(struct flood_tuber_data *data, uint32_t *
 	*w = (uint32_t)lroundf((float)ref_h * aspect);
 	if (*w < 1) *w = 1;
 }
+
 static void flood_tuber_render(void *data_ptr, gs_effect_t *effect)
 {
 	struct flood_tuber_data *data = (struct flood_tuber_data *)data_ptr;

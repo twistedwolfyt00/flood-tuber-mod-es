@@ -1,15 +1,15 @@
-; Flood Tuber — Inno Setup Installer Script (OBS Studio 33+ ProgramData layout)
-#define MyAppName "Flood Tuber"
+; Flood Tuber Mod ES — Inno Setup Installer Script (OBS Studio 33+ ProgramData layout)
+#define MyAppName "Flood Tuber Mod ES"
 #ifndef MyAppVersion
-  #define MyAppVersion "1.3.0"
+  #define MyAppVersion "1.3.1"
 #endif
-#define MyAppPublisher "justflood"
-#define MyAppURL "https://github.com/justflood/flood-tuber"
+#define MyAppPublisher "twistedwolfyt00 (original by justflood)"
+#define MyAppURL "https://github.com"
 #ifndef RepoRoot
   #define RepoRoot "..\.."
 #endif
 #ifndef SourceStageDir
-  #define SourceStageDir "..\..\release\RelWithDebInfo\flood-tuber"
+  #define SourceStageDir "..\..\release\RelWithDebInfo\flood-tuber-mod-es"
 #endif
 
 [Setup]
@@ -20,7 +20,7 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
-DefaultDirName={commonappdata}\obs-studio\plugins\flood-tuber
+DefaultDirName={commonappdata}\obs-studio\plugins\flood-tuber-mod-es
 UsePreviousAppDir=no
 DisableDirPage=yes
 DirExistsWarning=no
@@ -28,7 +28,7 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\icon.ico
 PrivilegesRequired=admin
-OutputBaseFilename=FloodTuber-Installer-{#MyAppVersion}
+OutputBaseFilename=FloodTuber-Mod-ES-Installer-{#MyAppVersion}
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
@@ -36,31 +36,38 @@ SetupIconFile={#RepoRoot}\docs\release\icon.ico
 LicenseFile={#RepoRoot}\LICENSE
 
 [Languages]
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
 
 [CustomMessages]
+; --- Spanish ---
+spanish.info_title=Acerca de Flood Tuber Mod ES
+spanish.info_subtitle=Plugin gratuito y de código abierto para avatares PNGTuber en OBS Studio (OBS 33+)
+spanish.info_body=Flood Tuber Mod ES  v{#MyAppVersion}%npor twistedwolfyt00 (original de justflood)%n%nhttps://github.com━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%n%nTu avatar reacciona a tu micrófono. Cuando hablas se anima,%ny cuando estás en silencio vuelve a reposo o ejecuta acciones aleatorias.%n%nCARACTERÍSTICAS%n  ·  Animación al hablar con hasta 3 fotogramas de boca  (A → B → C)%n  ·  Parpadeo automático con intervalos aleatorios%n  ·  Hasta 10 cupos dinámicos de acción en reposo (GIF, WebP, APNG y secuencias)%n  ·  Movimiento al hablar y en reposo: Rebote, Temblor u Oscilación%n  ·  Biblioteca de avatares integrada y soporte de atajos (Hotkeys)%n  ·  Interfaz completa en Español, Inglés, Turco, Francés, Japonés y Chino%n%n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%n%nREQUISITO:  Debe estar instalado OBS Studio 33.0 o superior.%n%nDespués de instalar:%n  Abre OBS Studio → Agregar fuente → "Avatar Flood Tuber"
+
 ; --- English ---
-english.info_title=About Flood Tuber
-english.info_subtitle=A free, open-source VTuber avatar plugin for OBS Studio (OBS 33+)
-english.info_body=Flood Tuber  v{#MyAppVersion}%nby justflood%n%nhttps://github.com/justflood/flood-tuber%n%n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%n%nYour avatar reacts to your microphone. When you speak it animates,%nwhen you go silent it returns to idle. That's the core idea.%n%nFEATURES%n  ·  Talking animation with up to 3 mouth frames  (A → B → C)%n  ·  Blink animation with randomized intervals%n  ·  Idle action animation  (e.g. sipping coffee)%n  ·  Talking motion effects:  Bounce, Shake, or Oscillating%n  ·  Built-in Avatar Library with 7 ready-to-use avatars%n  ·  PNG, GIF, WebP, and Animated PNG (APNG) support%n  ·  Full English, Turkish, French, Japanese, and Chinese localization%n%n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%n%nREQUIREMENT:  OBS Studio 33.0 or newer must be installed.%n(Legacy custom avatars in Program Files are automatically migrated & backed up to ProgramData.)%n%nAfter installation:%n  Open OBS Studio → Add Source → "Flood Tuber Avatar"
+english.info_title=About Flood Tuber Mod ES
+english.info_subtitle=A free, open-source PNGTuber avatar plugin for OBS Studio (OBS 33+)
+english.info_body=Flood Tuber Mod ES  v{#MyAppVersion}%nby twistedwolfyt00 (original by justflood)%n%nhttps://github.com━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%n%nYour avatar reacts to your microphone. When you speak it animates,%nwhen you go silent it returns to idle or triggers random idle actions.%n%nFEATURES%n  ·  Talking animation with up to 3 mouth frames  (A → B → C)%n  ·  Blink animation with randomized intervals%n  ·  Up to 10 dynamic idle action slots (GIF, WebP, APNG & numbered sequences)%n  ·  Talking & Idle motion effects:  Bounce, Shake, or Oscillating%n  ·  Built-in Avatar Library and OBS Hotkey slots%n  ·  Full Spanish, English, Turkish, French, Japanese, and Chinese localization%n%n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%n%nREQUIREMENT:  OBS Studio 33.0 or newer must be installed.%n%nAfter installation:%n  Open OBS Studio → Add Source → "Flood Tuber Avatar"
 
 ; --- Turkish ---
-turkish.info_title=Flood Tuber Hakkında
-turkish.info_subtitle=OBS Studio için ücretsiz, açık kaynaklı bir VTuber avatar eklentisi (OBS 33+)
-turkish.info_body=Flood Tuber  v{#MyAppVersion}%njustflood tarafından%n%nhttps://github.com/justflood/flood-tuber%n%n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%n%nAvatarınız mikrofonunuza tepki verir. Konuştuğunuzda animasyon yapar,%nsessiz kaldığınızda boşta durumuna döner.%n%nÖZELLİKLER%n  ·  3 adede kadar ağız karesi ile konuşma animasyonu  (A → B → C)%n  ·  Rastgele aralıklı göz kırpma animasyonu%n  ·  Boşta aksiyon animasyonu  (örn: kahve içme)%n  ·  Konuşma hareket efektleri:  Zıplama, Titreme veya Salınım%n  ·  7 kullanıma hazır avatar ile dahili Avatar Kütüphanesi%n  ·  PNG, GIF, WebP ve Animasyonlu PNG (APNG) desteği%n  ·  Tam İngilizce, Türkçe, Fransızca, Japonca ve Çince dil desteği%n%n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%n%nGEREKSİNİM:  OBS Studio 33.0 veya üzeri kurulu olmalıdır.%n(Program Files içindeki eski sürüm özel avatarlarınız otomatik olarak ProgramData klasörüne taşınır ve yedeklenir.)%n%nKurulum sonrası:%n  OBS Studio'yu açın → Kaynak Ekle → "Flood Tuber Avatar"
+turkish.info_title=Flood Tuber Mod ES Hakkında
+turkish.info_subtitle=OBS Studio için ücretsiz, açık kaynaklı bir PNGTuber avatar eklentisi (OBS 33+)
+turkish.info_body=Flood Tuber Mod ES  v{#MyAppVersion}%ntwistedwolfyt00 (orijinal: justflood)%n%nhttps://github.com━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%n%nAvatarınız mikrofonunuza tepki verir. Konuştuğunuzda animasyon yapar,%nsessiz kaldığınızda boşta durumuna döner.%n%nÖZELLİKLER%n  ·  3 adede kadar ağız karesi ile konuşma animasyonu  (A → B → C)%n  ·  Rastgele aralıklı göz kırpma animasyonu%n  ·  10 adede kadar dinamik boşta aksiyon yuvası (GIF, WebP, APNG ve diziler)%n  ·  Konuşma ve boşta hareket efektleri:  Zıplama, Titreme veya Salınım%n  ·  Dahili Avatar Kütüphanesi ve kısayol desteği%n  ·  Tam İspanyolca, İngilizce, Türkçe, Fransızca, Japonca ve Çince dil desteği%n%n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%n%nGEREKSİNİM:  OBS Studio 33.0 veya üzeri kurulu olmalıdır.%n%nKurulum sonrası:%n  OBS Studio'yu açın → Kaynak Ekle → "Flood Tuber Avatar"
 
 [InstallDelete]
 ; Clean up legacy bin/64bit subfolder if present in ProgramData
 Type: filesandordirs; Name: "{app}\bin"
+; Clean up previous flood-tuber folder in ProgramData to avoid duplicate plugins
+Type: filesandordirs; Name: "{commonappdata}\obs-studio\plugins\flood-tuber"
 ; Clean up legacy v1.1.0 binary files from OBS Studio Program Files folder
-; Note: Legacy data/obs-plugins/flood-tuber is migrated and backed up in [Code] before deletion
 Type: files; Name: "{code:GetOBSDir}\obs-plugins\64bit\flood-tuber.dll"
 Type: files; Name: "{code:GetOBSDir}\obs-plugins\64bit\flood-tuber.pdb"
 
 [Files]
-; Plugin DLL and data folder installed into C:\ProgramData\obs-studio\plugins\flood-tuber
-Source: "{#SourceStageDir}\flood-tuber.dll"; DestDir: "{app}"; Flags: ignoreversion
+; Plugin DLL and data folder installed into C:\ProgramData\obs-studio\plugins\flood-tuber-mod-es
+Source: "{#SourceStageDir}\flood-tuber-mod-es.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceStageDir}\data\*"; DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RepoRoot}\docs\release\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -68,7 +75,6 @@ Source: "{#RepoRoot}\docs\release\icon.ico"; DestDir: "{app}"; Flags: ignorevers
 var
   InfoPage: TOutputMsgMemoWizardPage;
 
-// Creates a localized info page after the Welcome screen
 procedure InitializeWizard;
 begin
   InfoPage := CreateOutputMsgMemoPage(
@@ -80,7 +86,6 @@ begin
   );
 end;
 
-// Detects OBS Studio installation directory from Windows Registry (for legacy file cleanup)
 function GetOBSDir(Param: String): String;
 var
   InstallPath: String;
@@ -93,7 +98,6 @@ begin
     Result := ExpandConstant('{commonpf64}\obs-studio');
 end;
 
-// Recursively copies all files and subdirectories from SrcDir to DestDir
 function CopyDirRecursive(const SrcDir, DestDir: String): Boolean;
 var
   FindRec: TFindRec;
@@ -136,7 +140,6 @@ begin
   end;
 end;
 
-// Migrates and backs up legacy v1.1.0 avatars from Program Files before cleaning up the legacy folder
 procedure MigrateAndCleanLegacyData;
 var
   LegacyDataDir, LegacyAvatarsDir, NewAvatarsDir, BackupAvatarsDir: String;

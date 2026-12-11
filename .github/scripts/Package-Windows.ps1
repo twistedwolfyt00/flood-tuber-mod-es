@@ -22,7 +22,7 @@ if ( ! ( [System.Environment]::Is64BitOperatingSystem ) ) {
 }
 
 if ( $PSVersionTable.PSVersion -lt '7.2.0' ) {
-    Write-Warning 'The packaging script requires PowerShell Core 7. Install or upgrade your PowerShell version: https://aka.ms/pscore6'
+    Write-Warning 'The packaging script requires PowerShell Core 7. Install or upgrade your PowerShell version: https://aka.ms'
     exit 2
 }
 
@@ -47,7 +47,7 @@ function Package {
     $ProductName = $BuildSpec.name
     $ProductVersion = $BuildSpec.version
 
-    $PortableZipName = "FloodTuber-Portable-v${ProductVersion}.zip"
+    $PortableZipName = "FloodTuber-Mod-ES-Portable-v${ProductVersion}.zip"
     $PortableZipPath = "${ProjectRoot}/release/${PortableZipName}"
 
     Remove-Item -ErrorAction 'SilentlyContinue' -Path "${ProjectRoot}/release/*.zip", "${ProjectRoot}/release/*.exe"
@@ -62,7 +62,7 @@ function Package {
     Compress-Archive -Force @CompressArgs
     Log-Group
 
-    Log-Group "Building Inno Setup Installer FloodTuber-Installer-${ProductVersion}.exe..."
+    Log-Group "Building Inno Setup Installer FloodTuber-Mod-ES-Installer-${ProductVersion}.exe..."
     $ISCC = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
     if ( -not (Test-Path $ISCC) ) {
         Write-Host "Installing Inno Setup via Chocolatey..."
@@ -71,7 +71,7 @@ function Package {
 
     $IssPath = "${ProjectRoot}/docs/release/installer_script.iss"
     $IssContent = Get-Content -Path $IssPath -Raw -Encoding UTF8
-    # Write with UTF-8 BOM so Inno Setup renders Turkish characters properly
+    # Write with UTF-8 BOM so Inno Setup renders Spanish and Turkish characters properly
     [System.IO.File]::WriteAllText($IssPath, $IssContent, [System.Text.Encoding]::UTF8)
 
     $StageDir = "${ProjectRoot}/release/${Configuration}/${ProductName}"

@@ -4,6 +4,9 @@
 #include <util/platform.h>
 #include <math.h>
 #include <cstdio>
+#include <cstdlib>
+#include <cctype>
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -16,98 +19,217 @@
 
 // Validate file headers to prevent crashes (e.g. renamed .txt files)
 static bool check_file_signature(const char *path) {
-    if (!path || !*path) return false;
+	if (!path || !*path) return false;
 
-    FILE *f = os_fopen(path, "rb");
-    if (!f) return false;
+	FILE *f = os_fopen(path, "rb");
+	if (!f) return false;
 
-    unsigned char sig[12] = {0};
-    size_t len = fread(sig, 1, 12, f);
-    fclose(f);
+	unsigned char sig[12] = {0};
+	size_t len = fread(sig, 1, 12, f);
+	fclose(f);
 
-    if (len < 4) return false;
+	if (len < 4) return false;
 
-    // Check GIF: "GIF87a" or "GIF89a"
-    if (len >= 6 && sig[0] == 'G' && sig[1] == 'I' && sig[2] == 'F' &&
-        sig[3] == '8' && (sig[4] == '7' || sig[4] == '9') && sig[5] == 'a') {
-        return true;
-    }
+	// Check GIF: "GIF87a" or "GIF89a"
+	if (len >= 6 && sig[0] == 'G' && sig[1] == 'I' && sig[2] == 'F' &&
+		sig[3] == '8' && (sig[4] == '7' || sig[4] == '9') && sig[5] == 'a') {
+		return true;
+	}
 
-    // Check PNG: 89 50 4E 47 0D 0A 1A 0A
-    if (len >= 8 && sig[0] == 0x89 && sig[1] == 0x50 && sig[2] == 0x4E && sig[3] == 0x47 &&
-        sig[4] == 0x0D && sig[5] == 0x0A && sig[6] == 0x1A && sig[7] == 0x0A) {
-        return true;
-    }
+	// Check PNG: 89 50 4E 47 0D 0A 1A 0A
+	if (len >= 8 && sig[0] == 0x89 && sig[1] == 0x50 && sig[2] == 0x4E && sig[3] == 0x47 &&
+		sig[4] == 0x0D && sig[5] == 0x0A && sig[6] == 0x1A && sig[7] == 0x0A) {
+		return true;
+	}
 
-    // Check WebP: RIFF .... WEBP
-    if (len >= 12 && sig[0] == 'R' && sig[1] == 'I' && sig[2] == 'F' && sig[3] == 'F' &&
-        sig[8] == 'W' && sig[9] == 'E' && sig[10] == 'B' && sig[11] == 'P') {
-        return true;
-    }
+	// Check WebP: RIFF .... WEBP
+	if (len >= 12 && sig[0] == 'R' && sig[1] == 'I' && sig[2] == 'F' && sig[3] == 'F' &&
+		sig[8] == 'W' && sig[9] == 'E' && sig[10] == 'B' && sig[11] == 'P') {
+		return true;
+	}
 
-    // Check JPEG: FF D8 FF
-    if (len >= 3 && sig[0] == 0xFF && sig[1] == 0xD8 && sig[2] == 0xFF) {
-        return true;
-    }
+	// Check JPEG: FF D8 FF
+	if (len >= 3 && sig[0] == 0xFF && sig[1] == 0xD8 && sig[2] == 0xFF) {
+		return true;
+	}
 
-    const char *ext = strrchr(path, '.');
-    if (ext && STRCMPI(ext, ".gif") == 0) {
-        return false;
-    }
+	const char *ext = strrchr(path, '.');
+	if (ext && STRCMPI(ext, ".gif") == 0) {
+		return false;
+	}
 
-    return true;
+	return true;
 }
 
-// Loads an image file and initializes its texture
-static void update_image(FloodImage *image, const char *path)
+// Detects if a file belongs to a numbered image sequence (e.g. frame_01.png, anim1.png)
+// and collects all matching numbered files in the same directory sorted numerically.
+static std::vector<std::string> detect_image_sequence(const char *path)
+{
+	std::vector<std::string> result;
+	if (!path || !*path) return result;
+
+	std::string full(path);
+	for (char &c : full) {
+		if (c == '\\') c = '/';
+	}
+
+	size_t slash = full.find_last_of('/');
+	std::string dir = (slash != std::string::npos) ? full.substr(0, slash) : ".";
+	std::string filename = (slash != std::string::npos) ? full.substr(slash + 1) : full;
+
+	size_t dot = filename.find_last_of('.');
+	if (dot == std::string::npos || dot == 0) return result;
+
+	std::string stem = filename.substr(0, dot);
+	std::string ext = filename.substr(dot);
+
+	// Only scan sequences for static-capable extensions
+	if (STRCMPI(ext.c_str(), ".png") != 0 &&
+		STRCMPI(ext.c_str(), ".jpg") != 0 &&
+		STRCMPI(ext.c_str(), ".jpeg") != 0 &&
+		STRCMPI(ext.c_str(), ".bmp") != 0 &&
+		STRCMPI(ext.c_str(), ".tga") != 0) {
+		return result;
+	}
+
+	// Find trailing digits in stem
+	size_t num_end = stem.size();
+	size_t num_start = num_end;
+	while (num_start > 0 && std::isdigit((unsigned char)stem[num_start - 1])) {
+		num_start--;
+	}
+
+	if (num_start == num_end) return result; // No trailing digits
+
+	std::string prefix = stem.substr(0, num_start);
+
+	os_dir_t *d = os_opendir(dir.c_str());
+	if (!d) return result;
+
+	struct SeqEntry {
+		long long num;
+		std::string filepath;
+	};
+	std::vector<SeqEntry> entries;
+
+	struct os_dirent *ent;
+	while ((ent = os_readdir(d)) != NULL) {
+		if (ent->directory || ent->d_name[0] == '.') continue;
+
+		std::string name(ent->d_name);
+		size_t edot = name.find_last_of('.');
+		if (edot == std::string::npos) continue;
+
+		std::string estem = name.substr(0, edot);
+		std::string eext = name.substr(edot);
+
+		if (STRCMPI(eext.c_str(), ext.c_str()) != 0) continue;
+		if (estem.size() <= prefix.size()) continue;
+		if (estem.compare(0, prefix.size(), prefix) != 0) continue;
+
+		std::string digits = estem.substr(prefix.size());
+		bool all_digits = true;
+		for (char c : digits) {
+			if (!std::isdigit((unsigned char)c)) {
+				all_digits = false;
+				break;
+			}
+		}
+		if (!all_digits) continue;
+
+		long long val = std::strtoll(digits.c_str(), nullptr, 10);
+		entries.push_back({val, dir + "/" + name});
+	}
+	os_closedir(d);
+
+	if (entries.size() > 1) {
+		std::sort(entries.begin(), entries.end(), [](const SeqEntry &a, const SeqEntry &b) {
+			if (a.num != b.num) return a.num < b.num;
+			return a.filepath < b.filepath;
+		});
+		for (const auto &e : entries) {
+			result.push_back(e.filepath);
+		}
+	}
+
+	return result;
+}
+
+static void load_sequence_or_standard(FloodImage *image, const char *path, bool allow_sequence)
+{
+	std::vector<std::string> seq_files;
+	if (allow_sequence) {
+		seq_files = detect_image_sequence(path);
+	}
+
+	if (seq_files.size() > 1) {
+		image->type = FloodImage::IMAGE_SEQUENCE;
+		for (const auto &f : seq_files) {
+			if (!check_file_signature(f.c_str())) continue;
+			flood_image_file_t frame_img;
+			flood_image_file_init(&frame_img, f.c_str());
+			flood_image_file_init_texture(&frame_img);
+			if (frame_img.texture) {
+				image->seq_images.push_back(frame_img);
+			} else {
+				flood_image_file_free(&frame_img);
+			}
+		}
+		if (!image->seq_images.empty()) {
+			blog(LOG_INFO, "Loaded Image Sequence (%zu frames) starting at: %s", image->seq_images.size(), path);
+			return;
+		}
+	}
+
+	image->type = FloodImage::OBS_STANDARD;
+	flood_image_file_init(&image->obs_image, path);
+	flood_image_file_init_texture(&image->obs_image);
+}
+
+// Loads an image file (or image sequence if allow_sequence is true) and initializes its texture
+static void update_image(FloodImage *image, const char *path, bool allow_sequence = false)
 {
 	obs_enter_graphics();
 	image->Free();
 
-    if (path && *path) {
-        if (!check_file_signature(path)) {
-            blog(LOG_WARNING, "Invalid file signature (corrupt or fake file?): %s", path);
-        } else {
-            const char *ext = strrchr(path, '.');
-            bool is_webp = (ext && (STRCMPI(ext, ".webp") == 0));
+	if (path && *path) {
+		if (!check_file_signature(path)) {
+			blog(LOG_WARNING, "Invalid file signature (corrupt or fake file?): %s", path);
+		} else {
+			const char *ext = strrchr(path, '.');
+			bool is_webp = (ext && (STRCMPI(ext, ".webp") == 0));
 
-            if (is_webp) {
-                image->type = FloodImage::CUSTOM_WEBP;
-                image->webp_decoder = new WebPDecoder();
-                if (!image->webp_decoder->Load(path)) {
-                     blog(LOG_WARNING, "Failed to load WebP: %s", path);
-                     image->Free();
-                } else {
-                     blog(LOG_INFO, "Loaded WebP: %s", path);
-                }
-            } else if (ext && (STRCMPI(ext, ".apng") == 0 || STRCMPI(ext, ".png") == 0)) {
-                APNGDecoder *temp_decoder = new APNGDecoder();
-                if (temp_decoder->Load(path) && temp_decoder->IsAnimated()) {
-                     image->type = FloodImage::CUSTOM_APNG;
-                     image->apng_decoder = temp_decoder;
-                     blog(LOG_INFO, "Loaded Animated PNG: %s", path);
-                } else {
-                     if (temp_decoder->IsAnimated())
-                         blog(LOG_WARNING, "Failed to load APNG (corrupt?): %s", path);
-
-                     delete temp_decoder;
-
-                     image->type = FloodImage::OBS_STANDARD;
-                     flood_image_file_init(&image->obs_image, path);
-                     flood_image_file_init_texture(&image->obs_image);
-                }
-            } else {
-                image->type = FloodImage::OBS_STANDARD;
-                flood_image_file_init(&image->obs_image, path);
-                flood_image_file_init_texture(&image->obs_image);
-            }
-        }
-    }
-    image->anim_time_ns = 0;
+			if (is_webp) {
+				image->type = FloodImage::CUSTOM_WEBP;
+				image->webp_decoder = new WebPDecoder();
+				if (!image->webp_decoder->Load(path)) {
+					blog(LOG_WARNING, "Failed to load WebP: %s", path);
+					image->Free();
+				} else {
+					blog(LOG_INFO, "Loaded WebP: %s", path);
+				}
+			} else if (ext && (STRCMPI(ext, ".apng") == 0 || STRCMPI(ext, ".png") == 0)) {
+				APNGDecoder *temp_decoder = new APNGDecoder();
+				if (temp_decoder->Load(path) && temp_decoder->IsAnimated()) {
+					image->type = FloodImage::CUSTOM_APNG;
+					image->apng_decoder = temp_decoder;
+					blog(LOG_INFO, "Loaded Animated PNG: %s", path);
+				} else {
+					delete temp_decoder;
+					load_sequence_or_standard(image, path, allow_sequence);
+				}
+			} else {
+				load_sequence_or_standard(image, path, allow_sequence);
+			}
+		}
+	}
+	image->anim_time_ns = 0;
+	image->seq_index = 0;
+	image->seq_timer = 0.0f;
 	obs_leave_graphics();
 }
 
-static void update_image_setting(FloodImage *image, obs_data_t *settings, const char *setting_key)
+static void update_image_setting(FloodImage *image, obs_data_t *settings, const char *setting_key, bool allow_sequence = false)
 {
 	const char *path = obs_data_get_string(settings, setting_key);
 	if (path && *path && !os_file_exists(path)) {
@@ -129,7 +251,7 @@ static void update_image_setting(FloodImage *image, obs_data_t *settings, const 
 			if (new_path && os_file_exists(new_path)) {
 				BLOG(LOG_INFO, "Migrated legacy avatar path '%s' -> '%s'", path, new_path);
 				obs_data_set_string(settings, setting_key, new_path);
-				update_image(image, new_path);
+				update_image(image, new_path, allow_sequence);
 				bfree(new_path);
 				dstr_free(&norm);
 				return;
@@ -139,53 +261,71 @@ static void update_image_setting(FloodImage *image, obs_data_t *settings, const 
 		}
 		dstr_free(&norm);
 	}
-	update_image(image, path);
+	update_image(image, path, allow_sequence);
 }
 
-static void flood_image_tick(FloodImage *img, uint64_t elapsed_ns) {
-    if (img->type == FloodImage::CUSTOM_WEBP) {
-        if (img->webp_decoder) {
-            img->anim_time_ns += elapsed_ns;
-        }
-    } else if (img->type == FloodImage::CUSTOM_APNG) {
-        if (img->apng_decoder) {
-            img->anim_time_ns += elapsed_ns;
-        }
-    } else {
-        flood_image_file_tick(&img->obs_image, elapsed_ns);
-        flood_image_file_update_texture(&img->obs_image);
-    }
+static void flood_image_tick(FloodImage *img, uint64_t elapsed_ns, float seconds, float seq_frame_time) {
+	if (img->type == FloodImage::CUSTOM_WEBP) {
+		if (img->webp_decoder) {
+			img->anim_time_ns += elapsed_ns;
+		}
+	} else if (img->type == FloodImage::CUSTOM_APNG) {
+		if (img->apng_decoder) {
+			img->anim_time_ns += elapsed_ns;
+		}
+	} else if (img->type == FloodImage::IMAGE_SEQUENCE) {
+		if (img->seq_images.size() > 1) {
+			float interval = (seq_frame_time >= 0.01f) ? seq_frame_time : 0.10f;
+			img->seq_timer += seconds;
+			if (img->seq_timer >= interval) {
+				img->seq_index = (img->seq_index + 1) % img->seq_images.size();
+				img->seq_timer = fmodf(img->seq_timer, interval);
+			}
+		}
+	} else {
+		flood_image_file_tick(&img->obs_image, elapsed_ns);
+		flood_image_file_update_texture(&img->obs_image);
+	}
 }
-
 static gs_texture_t* flood_image_get_texture(FloodImage *img) {
-    if (img->type == FloodImage::CUSTOM_WEBP && img->webp_decoder) {
-        return img->webp_decoder->GetTextureForTime(img->anim_time_ns / 1000000ULL);
-    }
-    if (img->type == FloodImage::CUSTOM_APNG && img->apng_decoder) {
-        return img->apng_decoder->GetTextureForTime(img->anim_time_ns / 1000000ULL);
-    }
-    return img->obs_image.texture;
+	if (img->type == FloodImage::CUSTOM_WEBP && img->webp_decoder) {
+		return img->webp_decoder->GetTextureForTime(img->anim_time_ns / 1000000ULL);
+	}
+	if (img->type == FloodImage::CUSTOM_APNG && img->apng_decoder) {
+		return img->apng_decoder->GetTextureForTime(img->anim_time_ns / 1000000ULL);
+	}
+	if (img->type == FloodImage::IMAGE_SEQUENCE && !img->seq_images.empty()) {
+		return img->seq_images[img->seq_index % img->seq_images.size()].texture;
+	}
+	return img->obs_image.texture;
 }
 
 static uint32_t flood_image_get_width(FloodImage *img) {
-    if (img->type == FloodImage::CUSTOM_WEBP && img->webp_decoder) {
-        return img->webp_decoder->GetWidth();
-    }
-    if (img->type == FloodImage::CUSTOM_APNG && img->apng_decoder) {
-        return img->apng_decoder->GetWidth();
-    }
-    return img->obs_image.cx;
+	if (img->type == FloodImage::CUSTOM_WEBP && img->webp_decoder) {
+		return img->webp_decoder->GetWidth();
+	}
+	if (img->type == FloodImage::CUSTOM_APNG && img->apng_decoder) {
+		return img->apng_decoder->GetWidth();
+	}
+	if (img->type == FloodImage::IMAGE_SEQUENCE && !img->seq_images.empty()) {
+		return img->seq_images[img->seq_index % img->seq_images.size()].cx;
+	}
+	return img->obs_image.cx;
 }
 
 static uint32_t flood_image_get_height(FloodImage *img) {
-    if (img->type == FloodImage::CUSTOM_WEBP && img->webp_decoder) {
-        return img->webp_decoder->GetHeight();
-    }
-    if (img->type == FloodImage::CUSTOM_APNG && img->apng_decoder) {
-        return img->apng_decoder->GetHeight();
-    }
-    return img->obs_image.cy;
+	if (img->type == FloodImage::CUSTOM_WEBP && img->webp_decoder) {
+		return img->webp_decoder->GetHeight();
+	}
+	if (img->type == FloodImage::CUSTOM_APNG && img->apng_decoder) {
+		return img->apng_decoder->GetHeight();
+	}
+	if (img->type == FloodImage::IMAGE_SEQUENCE && !img->seq_images.empty()) {
+		return img->seq_images[img->seq_index % img->seq_images.size()].cy;
+	}
+	return img->obs_image.cy;
 }
+
 // Callback: Processes audio data to calculate volume levels (dB)
 static void audio_callback(void *data_ptr, obs_source_t *source, const struct audio_data *audio_data, bool muted)
 {
@@ -306,14 +446,54 @@ static TalkingEffect parse_motion_effect(const char *motion_type)
 	return TalkingEffect::NONE;
 }
 
+static float compute_random_interval(float min_sec, float max_sec)
+{
+	if (max_sec <= min_sec) return min_sec;
+	float t = (float)rand() / (float)RAND_MAX;
+	return min_sec + t * (max_sec - min_sec);
+}
+
+static int pick_random_action_slot(struct flood_tuber_data *data)
+{
+	int count = data->action_slot_count;
+	if (count < 1) count = 1;
+	if (count > FLOOD_ACTION_SLOT_COUNT) count = FLOOD_ACTION_SLOT_COUNT;
+
+	int valid_indices[FLOOD_ACTION_SLOT_COUNT];
+	int valid_count = 0;
+
+	for (int i = 0; i < count; i++) {
+		if (flood_image_get_texture(&data->image_actions[i]) != nullptr) {
+			valid_indices[valid_count++] = i;
+		}
+	}
+
+	if (valid_count == 0) return -1;
+	return valid_indices[rand() % valid_count];
+}
+
 static void *flood_tuber_create(obs_data_t *settings, obs_source_t *source)
 {
-	struct flood_tuber_data *data = (struct flood_tuber_data *)bzalloc(sizeof(struct flood_tuber_data));
+	struct flood_tuber_data *data = new flood_tuber_data();
 	data->source = source;
+	data->audio_source = nullptr;
+	data->audio_source_name[0] = '\0';
+	data->capture_check_time = 0;
 	data->current_db = -100.0f;
 	data->current_state = AvatarState::IDLE;
 	data->talking_frame_index = 0;
+	data->active_action_index = 0;
+	data->action_slot_count = 1;
+	data->action_seq_frame_time = 0.10f;
 	data->timer_release_hold = 0.0f;
+	data->timer_action = 0.0f;
+	data->timer_blink = 0.0f;
+	data->timer_talk_anim = 0.0f;
+	data->is_blinking_now = false;
+	data->timer_effect = 0.0f;
+	data->was_talking_effect = false;
+	data->offset_x = 0.0f;
+	data->offset_y = 0.0f;
 
 	data->hotkey_next = obs_hotkey_register_source(source, "flood_tuber.avatar_next",
 		obs_module_text("hotkey_avatar_next"), on_hotkey_next, data);
@@ -337,46 +517,46 @@ static void *flood_tuber_create(obs_data_t *settings, obs_source_t *source)
 
 static void flood_tuber_remove_audio_capture(struct flood_tuber_data *data)
 {
-    if (!data->audio_source)
-        return;
+	if (!data->audio_source)
+		return;
 
-    obs_source_t *source = obs_weak_source_get_source(data->audio_source);
-    if (source) {
-        obs_source_remove_audio_capture_callback(source, audio_callback, data);
-        obs_source_release(source);
-    }
-    obs_weak_source_release(data->audio_source);
-    data->audio_source = nullptr;
+	obs_source_t *source = obs_weak_source_get_source(data->audio_source);
+	if (source) {
+		obs_source_remove_audio_capture_callback(source, audio_callback, data);
+		obs_source_release(source);
+	}
+	obs_weak_source_release(data->audio_source);
+	data->audio_source = nullptr;
 }
 
 static void flood_tuber_try_audio_capture(struct flood_tuber_data *data)
 {
-    if (data->audio_source) {
-        obs_source_t *existing = obs_weak_source_get_source(data->audio_source);
-        if (existing) {
-            obs_source_release(existing);
-            return;
-        }
-        obs_weak_source_release(data->audio_source);
-        data->audio_source = nullptr;
-    }
+	if (data->audio_source) {
+		obs_source_t *existing = obs_weak_source_get_source(data->audio_source);
+		if (existing) {
+			obs_source_release(existing);
+			return;
+		}
+		obs_weak_source_release(data->audio_source);
+		data->audio_source = nullptr;
+	}
 
-    if (!data->audio_source_name[0])
-        return;
+	if (!data->audio_source_name[0])
+		return;
 
-    uint64_t now = os_gettime_ns();
-    if (now - data->capture_check_time < 3000000000ULL)
-        return;
-    data->capture_check_time = now;
+	uint64_t now = os_gettime_ns();
+	if (now - data->capture_check_time < 3000000000ULL)
+		return;
+	data->capture_check_time = now;
 
-    obs_source_t *capture = obs_get_source_by_name(data->audio_source_name);
-    if (!capture)
-        return;
+	obs_source_t *capture = obs_get_source_by_name(data->audio_source_name);
+	if (!capture)
+		return;
 
-    data->audio_source = obs_source_get_weak_source(capture);
-    obs_source_add_audio_capture_callback(capture, audio_callback, data);
-    BLOG(LOG_INFO, "Added audio capture to '%s'", obs_source_get_name(capture));
-    obs_source_release(capture);
+	data->audio_source = obs_source_get_weak_source(capture);
+	obs_source_add_audio_capture_callback(capture, audio_callback, data);
+	BLOG(LOG_INFO, "Added audio capture to '%s'", obs_source_get_name(capture));
+	obs_source_release(capture);
 }
 
 static void flood_tuber_destroy(void *d)
@@ -387,7 +567,9 @@ static void flood_tuber_destroy(void *d)
 	obs_enter_graphics();
 	data->image_idle.Free();
 	data->image_blink.Free();
-	data->image_action.Free();
+	for (int i = 0; i < FLOOD_ACTION_SLOT_COUNT; i++) {
+		data->image_actions[i].Free();
+	}
 	data->image_talking_1.Free();
 	data->image_talking_2.Free();
 	data->image_talking_3.Free();
@@ -400,25 +582,42 @@ static void flood_tuber_destroy(void *d)
 	for (int i = 0; i < FLOOD_SLOT_COUNT; i++)
 		obs_hotkey_unregister(data->slot_hotkeys[i].id);
 
-	bfree(data);
+	delete data;
 }
 // Update Settings: Called when user changes property values
 static void flood_tuber_update(void *data_ptr, obs_data_t *settings)
 {
 	struct flood_tuber_data *data = (struct flood_tuber_data *)data_ptr;
 
-	update_image_setting(&data->image_idle, settings, "path_idle");
-	update_image_setting(&data->image_blink, settings, "path_blink");
-	update_image_setting(&data->image_action, settings, "path_action");
-	update_image_setting(&data->image_talking_1, settings, "path_talk_1");
-	update_image_setting(&data->image_talking_2, settings, "path_talk_2");
-	update_image_setting(&data->image_talking_3, settings, "path_talk_3");
-	update_image_setting(&data->image_talking_1_blink, settings, "path_talk_1_blink");
-	update_image_setting(&data->image_talking_2_blink, settings, "path_talk_2_blink");
-	update_image_setting(&data->image_talking_3_blink, settings, "path_talk_3_blink");
+	update_image_setting(&data->image_idle, settings, "path_idle", false);
+	update_image_setting(&data->image_blink, settings, "path_blink", false);
+
+	// Load all idle action slots (Slot 1 keeps "path_action" for backward compatibility)
+	update_image_setting(&data->image_actions[0], settings, "path_action", true);
+	for (int i = 1; i < FLOOD_ACTION_SLOT_COUNT; i++) {
+		char key[32];
+		snprintf(key, sizeof(key), "path_action_%d", i + 1);
+		update_image_setting(&data->image_actions[i], settings, key, true);
+	}
+
+	update_image_setting(&data->image_talking_1, settings, "path_talk_1", false);
+	update_image_setting(&data->image_talking_2, settings, "path_talk_2", false);
+	update_image_setting(&data->image_talking_3, settings, "path_talk_3", false);
+	update_image_setting(&data->image_talking_1_blink, settings, "path_talk_1_blink", false);
+	update_image_setting(&data->image_talking_2_blink, settings, "path_talk_2_blink", false);
+	update_image_setting(&data->image_talking_3_blink, settings, "path_talk_3_blink", false);
 
 	data->threshold = (float)obs_data_get_double(settings, "threshold");
 	data->release_delay = (float)obs_data_get_int(settings, "release_delay") / 1000.0f;
+
+	int slot_count = (int)obs_data_get_int(settings, "action_slot_count");
+	if (slot_count < 1) slot_count = 1;
+	if (slot_count > FLOOD_ACTION_SLOT_COUNT) slot_count = FLOOD_ACTION_SLOT_COUNT;
+	data->action_slot_count = slot_count;
+
+	int seq_ms = (int)obs_data_get_int(settings, "action_seq_frame_ms");
+	if (seq_ms < 10) seq_ms = 10;
+	data->action_seq_frame_time = (float)seq_ms / 1000.0f;
 
 	data->action_duration = (float)obs_data_get_int(settings, "action_duration") / 1000.0f;
 	data->action_interval_min = (float)obs_data_get_int(settings, "action_interval_min") / 1000.0f;
@@ -446,21 +645,21 @@ static void flood_tuber_update(void *data_ptr, obs_data_t *settings)
 	if (data->talk_interval < 0.01f) data->talk_interval = 0.01f;
 
 	const char *audio_source_name = obs_data_get_string(settings, "audio_source");
-    if (!audio_source_name || !audio_source_name[0]) {
-        flood_tuber_remove_audio_capture(data);
-        data->audio_source_name[0] = '\0';
-    } else if (strcmp(data->audio_source_name, audio_source_name) != 0) {
-        flood_tuber_remove_audio_capture(data);
-        size_t name_len = strlen(audio_source_name);
-        if (name_len >= sizeof(data->audio_source_name))
-            name_len = sizeof(data->audio_source_name) - 1;
-        memcpy(data->audio_source_name, audio_source_name, name_len);
-        data->audio_source_name[name_len] = '\0';
-        data->capture_check_time = os_gettime_ns() - 3000000000ULL;
-    }
+	if (!audio_source_name || !audio_source_name[0]) {
+		flood_tuber_remove_audio_capture(data);
+		data->audio_source_name[0] = '\0';
+	} else if (strcmp(data->audio_source_name, audio_source_name) != 0) {
+		flood_tuber_remove_audio_capture(data);
+		size_t name_len = strlen(audio_source_name);
+		if (name_len >= sizeof(data->audio_source_name))
+			name_len = sizeof(data->audio_source_name) - 1;
+		memcpy(data->audio_source_name, audio_source_name, name_len);
+		data->audio_source_name[name_len] = '\0';
+		data->capture_check_time = os_gettime_ns() - 3000000000ULL;
+	}
 
-	data->time_until_next_action = data->action_interval_min;
-	data->time_until_next_blink = data->blink_interval_min;
+	data->time_until_next_action = compute_random_interval(data->action_interval_min, data->action_interval_max);
+	data->time_until_next_blink = compute_random_interval(data->blink_interval_min, data->blink_interval_max);
 }
 
 // Main Tick: Handles state logic (Idle/Talking switching, timers for blinking and actions)
@@ -472,19 +671,21 @@ static void flood_tuber_tick(void *data_ptr, float seconds)
 
 	uint64_t elapsed_ns = (uint64_t)(seconds * 1000000000.0f);
 
-    obs_enter_graphics();
+	obs_enter_graphics();
 
-    flood_image_tick(&data->image_idle, elapsed_ns);
-	flood_image_tick(&data->image_blink, elapsed_ns);
-	flood_image_tick(&data->image_action, elapsed_ns);
-	flood_image_tick(&data->image_talking_1, elapsed_ns);
-	flood_image_tick(&data->image_talking_2, elapsed_ns);
-	flood_image_tick(&data->image_talking_3, elapsed_ns);
-	flood_image_tick(&data->image_talking_1_blink, elapsed_ns);
-	flood_image_tick(&data->image_talking_2_blink, elapsed_ns);
-	flood_image_tick(&data->image_talking_3_blink, elapsed_ns);
+	flood_image_tick(&data->image_idle, elapsed_ns, seconds, 0.1f);
+	flood_image_tick(&data->image_blink, elapsed_ns, seconds, 0.1f);
+	for (int i = 0; i < FLOOD_ACTION_SLOT_COUNT; i++) {
+		flood_image_tick(&data->image_actions[i], elapsed_ns, seconds, data->action_seq_frame_time);
+	}
+	flood_image_tick(&data->image_talking_1, elapsed_ns, seconds, 0.1f);
+	flood_image_tick(&data->image_talking_2, elapsed_ns, seconds, 0.1f);
+	flood_image_tick(&data->image_talking_3, elapsed_ns, seconds, 0.1f);
+	flood_image_tick(&data->image_talking_1_blink, elapsed_ns, seconds, 0.1f);
+	flood_image_tick(&data->image_talking_2_blink, elapsed_ns, seconds, 0.1f);
+	flood_image_tick(&data->image_talking_3_blink, elapsed_ns, seconds, 0.1f);
 
-    obs_leave_graphics();
+	obs_leave_graphics();
 
 	float magnitude = data->current_db;
 	bool raw_talking = (magnitude > data->threshold) && (magnitude > -95.0f);
@@ -492,11 +693,14 @@ static void flood_tuber_tick(void *data_ptr, float seconds)
 	if (raw_talking) {
 		data->timer_release_hold = 0.0f;
 		data->current_state = AvatarState::TALKING;
+		data->timer_action = 0.0f;
 	} else {
 		if (data->current_state == AvatarState::TALKING) {
 			data->timer_release_hold += seconds;
 			if (data->timer_release_hold > data->release_delay) {
 				data->current_state = AvatarState::IDLE;
+				data->timer_action = 0.0f;
+				data->time_until_next_action = compute_random_interval(data->action_interval_min, data->action_interval_max);
 			}
 		}
 	}
@@ -515,16 +719,23 @@ static void flood_tuber_tick(void *data_ptr, float seconds)
 			if (data->timer_action >= data->action_duration) {
 				data->current_state = AvatarState::IDLE;
 				data->timer_action = 0.0f;
-				int range = (int)(data->action_interval_max - data->action_interval_min);
-				if (range <= 0)
-					range = 1;
-				data->time_until_next_action = data->action_interval_min + (rand() % range);
+				data->time_until_next_action = compute_random_interval(data->action_interval_min, data->action_interval_max);
 			}
 		} else {
 			data->timer_action += seconds;
 			if (data->timer_action >= data->time_until_next_action) {
-				data->current_state = AvatarState::ACTION;
+				int chosen = pick_random_action_slot(data);
+				if (chosen >= 0 && data->action_duration > 0.0f) {
+					data->active_action_index = chosen;
+					data->image_actions[chosen].anim_time_ns = 0;
+					data->image_actions[chosen].seq_index = 0;
+					data->image_actions[chosen].seq_timer = 0.0f;
+					data->current_state = AvatarState::ACTION;
+				}
 				data->timer_action = 0.0f;
+				if (data->current_state != AvatarState::ACTION) {
+					data->time_until_next_action = compute_random_interval(data->action_interval_min, data->action_interval_max);
+				}
 			}
 		}
 	}
@@ -540,10 +751,7 @@ static void flood_tuber_tick(void *data_ptr, float seconds)
 		if (data->is_blinking_now && data->timer_blink >= data->blink_duration) {
 			data->is_blinking_now = false;
 			data->timer_blink = 0.0f;
-			int range = (int)(data->blink_interval_max - data->blink_interval_min);
-			if (range <= 0)
-				range = 1;
-			data->time_until_next_blink = data->blink_interval_min + (rand() % range);
+			data->time_until_next_blink = compute_random_interval(data->blink_interval_min, data->blink_interval_max);
 		}
 	} else {
 		data->is_blinking_now = false;
@@ -605,15 +813,17 @@ static void flood_tuber_reference_size(struct flood_tuber_data *data, uint32_t *
 	*w = (uint32_t)lroundf((float)ref_h * aspect);
 	if (*w < 1) *w = 1;
 }
-
 static void flood_tuber_render(void *data_ptr, gs_effect_t *effect)
 {
 	struct flood_tuber_data *data = (struct flood_tuber_data *)data_ptr;
 	UNUSED_PARAMETER(effect);
 	gs_texture_t *tex = flood_image_get_texture(&data->image_idle);
 
-	if (data->current_state == AvatarState::ACTION && flood_image_get_texture(&data->image_action)) {
-		tex = flood_image_get_texture(&data->image_action);
+	int act_idx = data->active_action_index;
+	if (act_idx < 0 || act_idx >= FLOOD_ACTION_SLOT_COUNT) act_idx = 0;
+
+	if (data->current_state == AvatarState::ACTION && flood_image_get_texture(&data->image_actions[act_idx])) {
+		tex = flood_image_get_texture(&data->image_actions[act_idx]);
 	}
 	else if (data->current_state == AvatarState::TALKING) {
 		bool blink = data->is_blinking_now;
@@ -634,14 +844,14 @@ static void flood_tuber_render(void *data_ptr, gs_effect_t *effect)
 		}
 
 		if (!flood_image_get_texture(talk_img) && idx == 2) {
-             talk_img = &data->image_talking_2;
-             talk_blink_img = &data->image_talking_2_blink;
-             idx = 1;
-        }
+			talk_img = &data->image_talking_2;
+			talk_blink_img = &data->image_talking_2_blink;
+			idx = 1;
+		}
 		if (!flood_image_get_texture(talk_img) && idx == 1) {
-             talk_img = &data->image_talking_1;
-             talk_blink_img = &data->image_talking_1_blink;
-        }
+			talk_img = &data->image_talking_1;
+			talk_blink_img = &data->image_talking_1_blink;
+		}
 
 		if (blink && talk_blink_img && flood_image_get_texture(talk_blink_img)) {
 			tex = flood_image_get_texture(talk_blink_img);

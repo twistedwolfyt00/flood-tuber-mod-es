@@ -5,6 +5,8 @@
 #include <util/dstr.h>
 #include <graphics/image-file.h>
 #include <math.h>
+#include <vector>
+#include <string>
 #include "webp-decoder.h"
 #include "apng-decoder.h"
 
@@ -48,45 +50,60 @@ enum class TalkingEffect {
 	OSCILLATING // Smooth figure-eight drift
 };
 
-// Wrapper for different image types (OBS standard or Custom)
+// Wrapper for different image types (OBS standard, Custom WebP/APNG, or Image Sequence)
 struct FloodImage {
-    enum Type {
-        OBS_STANDARD, // Uses flood_image_file_t (GIF, JPEG, PNG, etc.)
-        CUSTOM_WEBP,  // Uses WebPDecoder
-        CUSTOM_APNG   // Uses APNGDecoder
-    } type;
+	enum Type {
+		OBS_STANDARD,  // Uses flood_image_file_t (GIF, JPEG, PNG, etc.)
+		CUSTOM_WEBP,   // Uses WebPDecoder
+		CUSTOM_APNG,   // Uses APNGDecoder
+		IMAGE_SEQUENCE // Uses a numbered sequence of static image files
+	} type;
 
-    // Standard OBS loader
-    flood_image_file_t obs_image;
+	// Standard OBS loader
+	flood_image_file_t obs_image;
 
-    // Custom decoders
-    WebPDecoder* webp_decoder = nullptr;
-    APNGDecoder* apng_decoder = nullptr;
+	// Custom decoders
+	WebPDecoder* webp_decoder = nullptr;
+	APNGDecoder* apng_decoder = nullptr;
 
-    // Animation state for custom decoders
-    uint64_t anim_time_ns = 0;
+	// Image sequence textures
+	std::vector<flood_image_file_t> seq_images;
+	size_t seq_index = 0;
+	float seq_timer = 0.0f;
 
-    FloodImage() {
-        type = OBS_STANDARD;
-        flood_image_file_init(&obs_image, NULL);
-    }
+	// Animation state for custom decoders
+	uint64_t anim_time_ns = 0;
 
-    // Helper: Free resources
-    void Free() {
-        if (webp_decoder) {
-            delete webp_decoder;
-            webp_decoder = nullptr;
-        }
-        if (apng_decoder) {
-            delete apng_decoder;
-            apng_decoder = nullptr;
-        }
-        flood_image_file_free(&obs_image);
-        type = OBS_STANDARD;
-    }
+	FloodImage() {
+		type = OBS_STANDARD;
+		flood_image_file_init(&obs_image, NULL);
+	}
+
+	// Helper: Free resources
+	void Free() {
+		if (webp_decoder) {
+			delete webp_decoder;
+			webp_decoder = nullptr;
+		}
+		if (apng_decoder) {
+			delete apng_decoder;
+			apng_decoder = nullptr;
+		}
+		for (auto& img : seq_images) {
+			flood_image_file_free(&img);
+		}
+		seq_images.clear();
+		seq_index = 0;
+		seq_timer = 0.0f;
+		anim_time_ns = 0;
+
+		flood_image_file_free(&obs_image);
+		type = OBS_STANDARD;
+	}
 };
 
 #define FLOOD_SLOT_COUNT 10
+#define FLOOD_ACTION_SLOT_COUNT 10
 
 struct flood_tuber_data;
 
@@ -110,7 +127,7 @@ struct flood_tuber_data {
 	// -- Image Assets (Using Wrapper) --
 	FloodImage image_idle;
 	FloodImage image_blink;
-	FloodImage image_action;
+	FloodImage image_actions[FLOOD_ACTION_SLOT_COUNT]; // Dynamic idle action slots (1..10)
 	FloodImage image_talking_1;
 	FloodImage image_talking_2;
 	FloodImage image_talking_3;
@@ -121,14 +138,17 @@ struct flood_tuber_data {
 	FloodImage image_talking_3_blink;
 
 	// -- User Configuration --
-	float threshold;           // Audio dB threshold to trigger talking state
-	float release_delay;       // Time in seconds to hold talking state after silence
-	float action_interval_min; // Min time between actions
-	float action_interval_max; // Max time between actions
-	float action_duration;     // Duration of the action animation
-	float blink_interval_min;  // Min time between blinks
-	float blink_interval_max;  // Max time between blinks
-	float blink_duration;      // Duration of a blink
+	float threshold;             // Audio dB threshold to trigger talking state
+	float release_delay;         // Time in seconds to hold talking state after silence
+	int action_slot_count;       // Number of enabled idle action slots (1..10)
+	int active_action_index;     // Index (0..9) of the currently playing idle action
+	float action_seq_frame_time; // Seconds per frame when playing an image sequence
+	float action_interval_min;   // Min time in silence before triggering an action
+	float action_interval_max;   // Max time in silence before triggering an action
+	float action_duration;       // Duration of the action animation
+	float blink_interval_min;    // Min time between blinks
+	float blink_interval_max;    // Max time between blinks
+	float blink_duration;        // Duration of a blink
 
 	// -- Runtime State --
 	AvatarState current_state;

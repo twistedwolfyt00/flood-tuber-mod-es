@@ -627,3 +627,344 @@ static bool open_website_page(obs_properties_t *props, obs_property_t *p, void *
 	os_open_url_or_path("https://floodtechlab.com");
 	return false;
 }
+static bool on_motion_type_changed(obs_properties_t *props, obs_property_t *p,
+                                   obs_data_t *settings)
+{
+	(void)p;
+	const char *type = obs_data_get_string(settings, "motion_type");
+	bool show = type && strcmp(type, "None") != 0;
+	obs_property_set_visible(obs_properties_get(props, "motion_speed"),    show);
+	obs_property_set_visible(obs_properties_get(props, "motion_strength"), show);
+	return true;
+}
+
+static bool on_idle_motion_type_changed(obs_properties_t *props, obs_property_t *p,
+                                        obs_data_t *settings)
+{
+	(void)p;
+	const char *type = obs_data_get_string(settings, "idle_motion_type");
+	bool show = type && strcmp(type, "None") != 0;
+	obs_property_set_visible(obs_properties_get(props, "idle_motion_speed"),    show);
+	obs_property_set_visible(obs_properties_get(props, "idle_motion_strength"), show);
+	return true;
+}
+
+static bool on_use_reference_height_changed(obs_properties_t *props, obs_property_t *p,
+                                            obs_data_t *settings)
+{
+	(void)p;
+	bool use_ref = obs_data_get_bool(settings, "use_reference_height");
+	obs_property_set_visible(obs_properties_get(props, "reference_height"), use_ref);
+	return true;
+}
+
+static bool on_action_slot_count_changed(obs_properties_t *props, obs_property_t *p,
+                                         obs_data_t *settings)
+{
+	(void)p;
+	int count = (int)obs_data_get_int(settings, "action_slot_count");
+	if (count < 1) count = 1;
+	if (count > FLOOD_ACTION_SLOT_COUNT) count = FLOOD_ACTION_SLOT_COUNT;
+
+	for (int i = 2; i <= FLOOD_ACTION_SLOT_COUNT; i++) {
+		char path_key[32], clear_key[32];
+		snprintf(path_key, sizeof(path_key), "path_action_%d", i);
+		snprintf(clear_key, sizeof(clear_key), "clear_action_%d", i);
+		bool vis = (i <= count);
+		obs_property_t *pp = obs_properties_get(props, path_key);
+		obs_property_t *pc = obs_properties_get(props, clear_key);
+		if (pp) obs_property_set_visible(pp, vis);
+		if (pc) obs_property_set_visible(pc, vis);
+	}
+	return true;
+}
+
+static bool on_custom_path_changed(obs_properties_t *props, obs_property_t *p, obs_data_t *settings)
+{
+	(void)p;
+	fill_all_lists(props, settings);
+	return true;
+}
+
+static bool clear_custom_folder(obs_properties_t *props, obs_property_t *p, void *data)
+{
+	(void)p;
+	struct flood_tuber_data *tuber = (struct flood_tuber_data *)data;
+	if (!tuber || !tuber->source) return false;
+
+	obs_data_t *settings = obs_source_get_settings(tuber->source);
+	if (!settings) return false;
+
+	obs_data_set_string(settings, "custom_avatars_path", "");
+	obs_source_update(tuber->source, settings);
+
+	on_custom_path_changed(props, NULL, settings);
+
+	obs_data_release(settings);
+	return true;
+}
+
+obs_properties_t *flood_tuber_properties(void *data)
+{
+	struct flood_tuber_data *tuber = (struct flood_tuber_data *)data;
+	obs_properties_t *props = obs_properties_create();
+
+	// ── 1. Avatar Library ──────────────────────────────────────────────────
+	obs_properties_t *lib = obs_properties_create();
+	obs_properties_add_group(props, "library_group",
+		obs_module_text("library_group"), OBS_GROUP_NORMAL, lib);
+
+	obs_properties_add_list(lib, "avatar_list",
+		obs_module_text("avatar_list"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
+	obs_properties_add_button2(lib, "refresh_avatars_btn",
+		obs_module_text("refresh_avatars_btn"), refresh_avatar_lists, data);
+	obs_properties_add_button2(lib, "load_avatar_btn",
+		obs_module_text("load_avatar_btn"), load_avatar, data);
+	obs_properties_add_button2(lib, "save_settings_btn",
+		obs_module_text("save_settings_btn"), save_settings_to_avatar, data);
+
+	obs_properties_add_text(lib, "hint_custom_folder", NULL, OBS_TEXT_INFO);
+	obs_property_t *folder_prop = obs_properties_add_path(lib, "custom_avatars_path",
+		obs_module_text("custom_avatars_path"), OBS_PATH_DIRECTORY, NULL, NULL);
+	obs_property_set_modified_callback(folder_prop, on_custom_path_changed);
+	obs_properties_add_button2(lib, "clear_custom_folder_btn",
+		obs_module_text("clear_custom_folder"), clear_custom_folder, data);
+
+	obs_properties_add_text(lib, "new_avatar_name",
+		obs_module_text("new_avatar_name"), OBS_TEXT_DEFAULT);
+	obs_properties_add_button2(lib, "save_as_new_btn",
+		obs_module_text("save_as_new_btn"), save_as_new_avatar, data);
+	obs_properties_add_button2(lib, "open_folder_btn",
+		obs_module_text("open_folder_btn"), open_library_folder, data);
+
+	// ── 2. Avatar Slots (1..10) ────────────────────────────────────────────
+	obs_properties_t *slots = obs_properties_create();
+	obs_properties_add_group(props, "slots_group",
+		obs_module_text("slots_group"), OBS_GROUP_NORMAL, slots);
+
+	for (int i = 1; i <= FLOOD_SLOT_COUNT; i++) {
+		char key[16], label[64];
+		snprintf(key, sizeof(key), "slot_%d", i);
+		snprintf(label, sizeof(label), "%s %d", obs_module_text("hotkey_slot"), i);
+		obs_properties_add_list(slots, key, label,
+			OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
+	}
+
+	obs_data_t *cur = (tuber && tuber->source) ? obs_source_get_settings(tuber->source) : NULL;
+	fill_all_lists(props, cur);
+	if (cur) obs_data_release(cur);
+
+	// ── 3. Avatar Images ───────────────────────────────────────────────────
+	obs_properties_t *img = obs_properties_create();
+	obs_properties_add_group(props, "images_group",
+		obs_module_text("images_group"), OBS_GROUP_NORMAL, img);
+
+	const char *clear_txt = obs_module_text("clear_image");
+	obs_properties_add_text(img, "hint_images", NULL, OBS_TEXT_INFO);
+
+	add_file_prop(img, "path_idle",   obs_module_text("path_idle"),   obs_module_text("path_idle_tooltip"));
+	obs_properties_add_button2(img, "clear_idle",   clear_txt, clear_idle, data);
+	add_file_prop(img, "path_blink",  obs_module_text("path_blink"),  obs_module_text("path_blink_tooltip"));
+	obs_properties_add_button2(img, "clear_blink",  clear_txt, clear_blink, data);
+
+	add_file_prop(img, "path_action", obs_module_text("path_action"), obs_module_text("path_action_tooltip"));
+	obs_properties_add_button2(img, "clear_action", clear_txt, clear_action, data);
+
+	obs_property_t *clear_action_fns[] = { NULL };
+	(void)clear_action_fns;
+	typedef bool (*clear_cb_t)(obs_properties_t *, obs_property_t *, void *);
+	clear_cb_t extra_clear_cbs[FLOOD_ACTION_SLOT_COUNT] = {
+		nullptr,
+		clear_action_2,
+		clear_action_3,
+		clear_action_4,
+		clear_action_5,
+		clear_action_6,
+		clear_action_7,
+		clear_action_8,
+		clear_action_9,
+		clear_action_10
+	};
+
+	for (int i = 2; i <= FLOOD_ACTION_SLOT_COUNT; i++) {
+		char path_key[32], clear_key[32], label[96];
+		snprintf(path_key, sizeof(path_key), "path_action_%d", i);
+		snprintf(clear_key, sizeof(clear_key), "clear_action_%d", i);
+		snprintf(label, sizeof(label), "%s #%d", obs_module_text("path_action"), i);
+		add_file_prop(img, path_key, label, obs_module_text("path_action_tooltip"));
+		obs_properties_add_button2(img, clear_key, clear_txt, extra_clear_cbs[i - 1], data);
+	}
+
+	add_file_prop(img, "path_talk_1",       obs_module_text("path_talk_1"),       obs_module_text("path_talk_1_tooltip"));
+	obs_properties_add_button2(img, "clear_talk_1",       clear_txt, clear_talk_1, data);
+	add_file_prop(img, "path_talk_1_blink", obs_module_text("path_talk_1_blink"), obs_module_text("path_talk_1_blink_tooltip"));
+	obs_properties_add_button2(img, "clear_talk_1_blink", clear_txt, clear_talk_1_blink, data);
+
+	add_file_prop(img, "path_talk_2",       obs_module_text("path_talk_2"),       obs_module_text("path_talk_2_tooltip"));
+	obs_properties_add_button2(img, "clear_talk_2",       clear_txt, clear_talk_2, data);
+	add_file_prop(img, "path_talk_2_blink", obs_module_text("path_talk_2_blink"), obs_module_text("path_talk_2_blink_tooltip"));
+	obs_properties_add_button2(img, "clear_talk_2_blink", clear_txt, clear_talk_2_blink, data);
+
+	add_file_prop(img, "path_talk_3",       obs_module_text("path_talk_3"),       obs_module_text("path_talk_3_tooltip"));
+	obs_properties_add_button2(img, "clear_talk_3",       clear_txt, clear_talk_3, data);
+	add_file_prop(img, "path_talk_3_blink", obs_module_text("path_talk_3_blink"), obs_module_text("path_talk_3_blink_tooltip"));
+	obs_properties_add_button2(img, "clear_talk_3_blink", clear_txt, clear_talk_3_blink, data);
+
+	// ── 4. Audio & Trigger ─────────────────────────────────────────────────
+	obs_properties_t *audio = obs_properties_create();
+	obs_properties_add_group(props, "audio_settings",
+		obs_module_text("audio_settings"), OBS_GROUP_NORMAL, audio);
+
+	obs_properties_add_text(audio, "hint_audio", NULL, OBS_TEXT_INFO);
+
+	obs_property_t *p_src = obs_properties_add_list(audio, "audio_source",
+		obs_module_text("audio_source"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
+	obs_property_list_add_string(p_src, "", "");
+	obs_enum_sources(enum_audio_sources, p_src);
+
+	obs_property_t *p_thresh = obs_properties_add_float_slider(audio,
+		"threshold", obs_module_text("threshold"), -60.0f, 0.0f, 0.1f);
+	obs_property_set_long_description(p_thresh, obs_module_text("threshold_tooltip"));
+
+	obs_property_t *p_release = obs_properties_add_int_slider(audio,
+		"release_delay", obs_module_text("release_delay"), 0, 2000, 10);
+	obs_property_set_long_description(p_release, obs_module_text("release_delay_tooltip"));
+
+	obs_property_t *p_spd = obs_properties_add_float_slider(audio,
+		"talking_speed", obs_module_text("talking_speed"), 0.01, 1.0, 0.01);
+	obs_property_set_long_description(p_spd, obs_module_text("talking_speed_tooltip"));
+
+	obs_properties_add_bool(audio, "keep_audio_on_switch",
+		obs_module_text("keep_audio_on_switch"));
+
+	// ── 5. Blink Timings ───────────────────────────────────────────────────
+	obs_properties_t *blink = obs_properties_create();
+	obs_properties_add_group(props, "blink_settings",
+		obs_module_text("blink_settings"), OBS_GROUP_NORMAL, blink);
+
+	obs_properties_add_text(blink, "hint_blink", NULL, OBS_TEXT_INFO);
+
+	obs_property_t *p_bd = obs_properties_add_int(blink,
+		"blink_duration", obs_module_text("blink_duration"), 0, 100000, 1);
+	obs_property_set_long_description(p_bd, obs_module_text("blink_duration_tooltip"));
+
+	obs_property_t *p_bmin = obs_properties_add_int(blink,
+		"blink_interval_min", obs_module_text("blink_interval_min"), 0, 600000, 100);
+	obs_property_set_long_description(p_bmin, obs_module_text("blink_interval_min_tooltip"));
+
+	obs_property_t *p_bmax = obs_properties_add_int(blink,
+		"blink_interval_max", obs_module_text("blink_interval_max"), 0, 600000, 100);
+	obs_property_set_long_description(p_bmax, obs_module_text("blink_interval_max_tooltip"));
+
+	// ── 6. Idle Action Timings ─────────────────────────────────────────────
+	obs_properties_t *action = obs_properties_create();
+	obs_properties_add_group(props, "action_settings",
+		obs_module_text("action_settings"), OBS_GROUP_NORMAL, action);
+
+	obs_properties_add_text(action, "hint_action", NULL, OBS_TEXT_INFO);
+
+	obs_property_t *p_aslots = obs_properties_add_int(action,
+		"action_slot_count", obs_module_text("action_slot_count"), 1, FLOOD_ACTION_SLOT_COUNT, 1);
+	obs_property_set_long_description(p_aslots, obs_module_text("action_slot_count_tooltip"));
+	obs_property_set_modified_callback(p_aslots, on_action_slot_count_changed);
+
+	obs_property_t *p_aseq = obs_properties_add_int(action,
+		"action_seq_frame_ms", obs_module_text("action_seq_frame_ms"), 10, 10000, 10);
+	obs_property_set_long_description(p_aseq, obs_module_text("action_seq_frame_ms_tooltip"));
+
+	obs_property_t *p_adur = obs_properties_add_int(action,
+		"action_duration", obs_module_text("action_duration"), 0, 600000, 100);
+	obs_property_set_long_description(p_adur, obs_module_text("action_duration_tooltip"));
+
+	obs_property_t *p_amin = obs_properties_add_int(action,
+		"action_interval_min", obs_module_text("action_interval_min"), 0, 3600000, 1000);
+	obs_property_set_long_description(p_amin, obs_module_text("action_interval_min_tooltip"));
+
+	obs_property_t *p_amax = obs_properties_add_int(action,
+		"action_interval_max", obs_module_text("action_interval_max"), 0, 3600000, 1000);
+	obs_property_set_long_description(p_amax, obs_module_text("action_interval_max_tooltip"));
+
+	// ── 7. Talking Motion ─────────────────────────────────────────────────
+	obs_properties_t *motion = obs_properties_create();
+	obs_properties_add_group(props, "motion_settings",
+		obs_module_text("motion_settings"), OBS_GROUP_NORMAL, motion);
+
+	obs_properties_add_text(motion, "hint_motion", NULL, OBS_TEXT_INFO);
+
+	obs_property_t *p_mtype = obs_properties_add_list(motion, "motion_type",
+		obs_module_text("motion_type"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
+	obs_property_list_add_string(p_mtype, obs_module_text("effect_none"),        "None");
+	obs_property_list_add_string(p_mtype, obs_module_text("effect_bounce"),      "Bounce");
+	obs_property_list_add_string(p_mtype, obs_module_text("effect_shake"),       "Shake");
+	obs_property_list_add_string(p_mtype, obs_module_text("effect_oscillating"), "Oscillating");
+	obs_property_set_long_description(p_mtype, obs_module_text("motion_type_tooltip"));
+	obs_property_set_modified_callback(p_mtype, on_motion_type_changed);
+
+	obs_property_t *p_mspeed = obs_properties_add_int_slider(motion,
+		"motion_speed", obs_module_text("motion_speed"), 0, 500, 10);
+	obs_property_set_long_description(p_mspeed, obs_module_text("motion_speed_tooltip"));
+
+	obs_property_t *p_mstrength = obs_properties_add_int_slider(motion,
+		"motion_strength", obs_module_text("motion_strength"), 0, 200, 1);
+	obs_property_set_long_description(p_mstrength, obs_module_text("motion_strength_tooltip"));
+
+	obs_properties_add_bool(motion, "mirror", obs_module_text("mirror_label"));
+
+	obs_property_t *p_use_ref = obs_properties_add_bool(motion, "use_reference_height",
+		obs_module_text("use_reference_height"));
+	obs_property_set_long_description(p_use_ref, obs_module_text("use_reference_height_tooltip"));
+	obs_property_set_modified_callback(p_use_ref, on_use_reference_height_changed);
+
+	obs_property_t *p_ref = obs_properties_add_int(motion, "reference_height",
+		obs_module_text("reference_height"), 64, 4096, 1);
+	obs_property_set_long_description(p_ref, obs_module_text("reference_height_tooltip"));
+
+	// ── 8. Idle Motion (Movimiento al no hablar) ──────────────────────────
+	obs_properties_t *idle_motion = obs_properties_create();
+	obs_properties_add_group(props, "idle_motion_settings",
+		obs_module_text("idle_motion_settings"), OBS_GROUP_NORMAL, idle_motion);
+
+	obs_properties_add_text(idle_motion, "hint_idle_motion", NULL, OBS_TEXT_INFO);
+
+	obs_property_t *p_imtype = obs_properties_add_list(idle_motion, "idle_motion_type",
+		obs_module_text("idle_motion_type"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
+	obs_property_list_add_string(p_imtype, obs_module_text("effect_none"),        "None");
+	obs_property_list_add_string(p_imtype, obs_module_text("effect_bounce"),      "Bounce");
+	obs_property_list_add_string(p_imtype, obs_module_text("effect_shake"),       "Shake");
+	obs_property_list_add_string(p_imtype, obs_module_text("effect_oscillating"), "Oscillating");
+	obs_property_set_long_description(p_imtype, obs_module_text("idle_motion_type_tooltip"));
+	obs_property_set_modified_callback(p_imtype, on_idle_motion_type_changed);
+
+	obs_property_t *p_imspeed = obs_properties_add_int_slider(idle_motion,
+		"idle_motion_speed", obs_module_text("idle_motion_speed"), 0, 500, 10);
+	obs_property_set_long_description(p_imspeed, obs_module_text("idle_motion_speed_tooltip"));
+
+	obs_property_t *p_imstrength = obs_properties_add_int_slider(idle_motion,
+		"idle_motion_strength", obs_module_text("idle_motion_strength"), 0, 200, 1);
+	obs_property_set_long_description(p_imstrength, obs_module_text("idle_motion_strength_tooltip"));
+
+	if (tuber && tuber->source) {
+		obs_data_t *settings = obs_source_get_settings(tuber->source);
+		if (settings) {
+			on_motion_type_changed(props, p_mtype, settings);
+			on_idle_motion_type_changed(props, p_imtype, settings);
+			on_use_reference_height_changed(props, p_use_ref, settings);
+			on_action_slot_count_changed(props, p_aslots, settings);
+			obs_data_release(settings);
+		}
+	}
+
+	// ── 9. About ──────────────────────────────────────────────────────────
+	obs_properties_t *about = obs_properties_create();
+	obs_properties_add_group(props, "about_group",
+		obs_module_text("about_group"), OBS_GROUP_NORMAL, about);
+
+	obs_properties_add_text(about, "about_version", NULL, OBS_TEXT_INFO);
+	obs_properties_add_text(about, "about_author",  NULL, OBS_TEXT_INFO);
+	obs_properties_add_button2(about, "about_website_btn",
+		obs_module_text("about_website_btn"), open_website_page, data);
+	obs_properties_add_button2(about, "about_github_btn",
+		obs_module_text("about_github_btn"), open_github_page, data);
+
+	return props;
+}

@@ -179,12 +179,18 @@ static void update_image(FloodImage *image, const char *path)
 				image->type = FloodImage::OBS_STANDARD;
 				flood_image_file_init(&image->obs_image, path);
 				flood_image_file_init_texture(&image->obs_image);
-				if (image->obs_image.image.is_animated_gif) {
+#if LIBOBS_API_MAJOR_VER >= 33
+				bool is_gif = image->obs_image.image2.is_animated_gif;
+#else
+				bool is_gif = image->obs_image.image.is_animated_gif;
+#endif
+				if (is_gif) {
 					image->total_duration_sec = get_gif_duration_sec(path);
 					blog(LOG_INFO, "Loaded GIF: %s (duration: %.2fs)", path, image->total_duration_sec);
 				} else {
 					image->total_duration_sec = 0.0f;
 				}
+
 			}
 		}
 	}
@@ -320,13 +326,19 @@ static void flood_image_rewind(FloodImage *img)
 	img->seq_index = 0;
 	img->seq_timer = 0.0f;
 
-	if (img->type == FloodImage::OBS_STANDARD && img->obs_image.image.is_animated_gif && !img->source_path.empty()) {
+#if LIBOBS_API_MAJOR_VER >= 33
+	bool is_gif = img->obs_image.image2.is_animated_gif;
+#else
+	bool is_gif = img->obs_image.image.is_animated_gif;
+#endif
+	if (img->type == FloodImage::OBS_STANDARD && is_gif && !img->source_path.empty()) {
 		obs_enter_graphics();
 		flood_image_file_free(&img->obs_image);
 		flood_image_file_init(&img->obs_image, img->source_path.c_str());
 		flood_image_file_init_texture(&img->obs_image);
 		obs_leave_graphics();
 	}
+
 }
 
 static void flood_image_tick(FloodImage *img, uint64_t elapsed_ns, float seconds, float seq_frame_time) {

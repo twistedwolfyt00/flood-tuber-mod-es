@@ -35,6 +35,7 @@ public:
     bool IsAnimated() const { return frames.size() > 1; }
     uint32_t GetWidth() const { return width; }
     uint32_t GetHeight() const { return height; }
+    uint64_t GetTotalDuration() const { return total_duration_ms; }
 
 private:
     std::vector<APNGFrame> frames;

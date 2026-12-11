@@ -30,6 +30,7 @@ public:
     bool IsAnimated() const { return is_animated; }
     int GetWidth() const { return width; }
     int GetHeight() const { return height; }
+    uint64_t GetTotalDuration() const { return (total_duration > 0) ? (uint64_t)total_duration : 0ULL; }
 
 private:
     std::vector<WebPFrame> frames;

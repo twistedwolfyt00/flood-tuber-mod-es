@@ -937,7 +937,7 @@ static const char *flood_tuber_get_name(void *unused)
 struct obs_source_info flood_tuber_info = {};
 
 OBS_DECLARE_MODULE()
-OBS_MODULE_USE_DEFAULT_LOCALE("flood-tuber", "en-US")
+OBS_MODULE_USE_DEFAULT_LOCALE("flood-tuber-mod-es", "en-US")
 
 bool obs_module_load(void)
 {

@@ -91,17 +91,20 @@ jobs:
           if [[ "${RUNNER_DEBUG}" ]]; then set -x; fi
           shopt -s extglob
 
-          cp "${{ github.workspace }}/docs/release/RELEASE_NOTES.md" "${{ github.workspace }}/CHECKSUMS.txt"
+          if [ -f "${{ github.workspace }}/docs/release/RELEASE_NOTES.md" ]; then
+            cp "${{ github.workspace }}/docs/release/RELEASE_NOTES.md" "${{ github.workspace }}/CHECKSUMS.txt"
+          else
+            echo "## Checksums (SHA-256)" > "${{ github.workspace }}/CHECKSUMS.txt"
+          fi
+          echo "" >> "${{ github.workspace }}/CHECKSUMS.txt"
           for file in ${{ github.workspace }}/@(*.exe|*.deb|*.ddeb|*.pkg|*.tar.xz|*.zip); do
             echo "* \`${file##*/}\`: \`$(sha256sum "${file}" | cut -d " " -f 1)\`" >> "${{ github.workspace }}/CHECKSUMS.txt"
           done
           echo "" >> "${{ github.workspace }}/CHECKSUMS.txt"
           echo "---" >> "${{ github.workspace }}/CHECKSUMS.txt"
           echo "" >> "${{ github.workspace }}/CHECKSUMS.txt"
-          echo "## 💬 Feedback & Support" >> "${{ github.workspace }}/CHECKSUMS.txt"
-          echo "We are continuously improving this project! If you encounter any bugs, have questions, or just want to suggest a cool new feature, feel free to join our [FloodTuber Discord Community](https://discord.gg/wm5qPpYe9A)." >> "${{ github.workspace }}/CHECKSUMS.txt"
-          echo "" >> "${{ github.workspace }}/CHECKSUMS.txt"
-          echo "[![Discord](https://img.shields.io/badge/Discord-Join_the_Community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/wm5qPpYe9A)" >> "${{ github.workspace }}/CHECKSUMS.txt"
+          echo "## 💬 Soporte y Comentarios / Feedback & Support" >> "${{ github.workspace }}/CHECKSUMS.txt"
+          echo "Si encuentras algún error o tienes sugerencias para este mod, abre un Issue en [flood-tuber-mod-es](https://github.com)." >> "${{ github.workspace }}/CHECKSUMS.txt"
 
       - name: Create Release 🛫
         if: fromJSON(steps.check.outputs.validTag)

@@ -19,8 +19,8 @@
 ---
 
 ## ❤️ Créditos / Credits
-* **Autor original / Original Author:** [@justflood](https://github.com)
-* **Modificación / Fork (`flood-tuber-mod-es`):** [@twistedwolfyt00](https://github.com)
+* **Autor original / Original Author:** [@justflood](https://github.com/justflood/flood-tuberhttps://github.com/justflood/flood-tuber)
+* **Modificación / Fork (`flood-tuber-mod-es`):** [@twistedwolfyt00](https://github.com/twistedwolfyt00/flood-tuber-mod-es)
 * **Contribuidores base v1.3.0:** @Poste2Travail (Mardios Lambda), @firstof9, @ToRRent1812, @jojo-chaechae y @Suerion.
 
 ---

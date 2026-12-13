@@ -41,7 +41,7 @@
 4. Configura los efectos de **Movimiento al hablar**, **Movimiento al no hablar** y los **Cupos de acción en reposo (1–10)**.
 
 ## Crear tus propios avatares
-* **Herramienta Web:** Usa el [Package Builder](https://github.com/justflood/flood-tuber) de Mardios Lambda para armar el `.zip` sin errores de nombres.
+* **Herramienta Web:** Usa el [Package Builder](https://github.com/Poste2Travail) de Mardios Lambda para armar el `.zip` sin errores de nombres.
 * **Carpeta manual:** Crea una subcarpeta en `avatars/` con `idle.png`, `talk_a.png` (`_b`, `_c`), `blink.png` y `action.png` (`action_2.png` a `action_10.png`).
 
 ## Apoyar el proyecto (Donaciones)

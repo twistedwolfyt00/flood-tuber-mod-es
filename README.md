@@ -43,7 +43,7 @@
 
 ## Creating Your Own Avatars
 
-* **Web Tool:** Use Mardios Lambda's [Package Builder](https://github.com/justflood/flood-tuber) to assemble your `.zip` without filename errors.
+* **Web Tool:** Use Mardios Lambda's [Package Builder](https://github.com/Poste2Travail) to assemble your `.zip` without filename errors.
 * **Manual Folder:** Create a subfolder inside `avatars/` containing `idle.png`, `talk_a.png` (`_b`, `_c`), `blink.png`, and `action.png` (`action_2.png` through `action_10.png`).
 
 ## Support the Project (Donations)

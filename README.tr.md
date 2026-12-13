@@ -43,7 +43,7 @@
 
 ## Kendi Avatarlarınızı Oluşturma
 
-* **Web Aracı:** Dosya adı hataları olmadan `.zip` paketinizi oluşturmak için Mardios Lambda'nın [Package Builder](https://github.com/justflood/flood-tuber) aracını kullanın.
+* **Web Aracı:** Dosya adı hataları olmadan `.zip` paketinizi oluşturmak için Mardios Lambda'nın [Package Builder](https://github.com/Poste2Travail) aracını kullanın.
 * **Manuel Klasör:** `avatars/` içinde `idle.png`, `talk_a.png` (`_b`, `_c`), `blink.png` ve `action.png` (`action_2.png` – `action_10.png`) dosyalarını içeren bir alt klasör oluşturun.
 
 ## Projeyi Destekle (Bağış)

@@ -1,3 +1,18 @@
+/*
+ * Copyright (C) 2025-2026 justflood (Original Flood Tuber)
+ * Copyright (C) 2026 twistedwolfyt00 (Flood Tuber Mod ES - Idle Motion, Multi-Slot Actions & Translations)
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ */
+
 #include "flood-tuber-props.h"
 #include "flood-tuber.h"
 #include <util/dstr.h>
@@ -95,7 +110,6 @@ static bool enum_audio_sources(void *data, obs_source_t *source)
 	}
 	return true;
 }
-
 void flood_tuber_list_avatars(obs_data_t *settings, std::vector<std::string> &out)
 {
 	auto add_unique = [&](const char *name) {
@@ -158,6 +172,7 @@ static bool refresh_avatar_lists(obs_properties_t *props, obs_property_t *p, voi
 	obs_data_release(settings);
 	return true;
 }
+
 bool apply_avatar_to_settings(obs_data_t *settings, const char *avatar_name, bool as_default)
 {
 	char *base_dir = resolve_avatar_dir(avatar_name, settings);
@@ -203,7 +218,6 @@ bool apply_avatar_to_settings(obs_data_t *settings, const char *avatar_name, boo
 	set_img("path_talk_1_blink", "talk_a_blink.png");
 	set_img("path_talk_2_blink", "talk_b_blink.png");
 	set_img("path_talk_3_blink", "talk_c_blink.png");
-
 	struct dstr ini_path = {0};
 	dstr_copy(&ini_path, base_dir);
 	dstr_cat(&ini_path, "/settings.ini");
@@ -312,8 +326,8 @@ void flood_tuber_defaults(obs_data_t *settings)
 	obs_data_set_default_string(settings, "about_version", ver_str.array);
 	dstr_free(&ver_str);
 	obs_data_set_default_string(settings, "about_author",  obs_module_text("about_author"));
+	obs_data_set_default_string(settings, "about_license", obs_module_text("about_license"));
 }
-
 static bool clear_setting_helper(void *data, const char *setting_name)
 {
 	struct flood_tuber_data *tuber = (struct flood_tuber_data *)data;
@@ -344,6 +358,7 @@ static bool clear_talk_1_blink(obs_properties_t *, obs_property_t *, void *d) { 
 static bool clear_talk_2_blink(obs_properties_t *, obs_property_t *, void *d) { return clear_setting_helper(d, "path_talk_2_blink"); }
 static bool clear_talk_3(obs_properties_t *, obs_property_t *, void *d)       { return clear_setting_helper(d, "path_talk_3"); }
 static bool clear_talk_3_blink(obs_properties_t *, obs_property_t *, void *d) { return clear_setting_helper(d, "path_talk_3_blink"); }
+
 static void write_settings_ini(const char *dir_path, obs_data_t *settings)
 {
 	struct dstr ini_path = {0};
@@ -406,7 +421,6 @@ static void write_settings_ini(const char *dir_path, obs_data_t *settings)
 	}
 	dstr_free(&ini_path);
 }
-
 static bool copy_file_safe(const char *src, const char *dst)
 {
 	if (!src || !*src || !os_file_exists(src)) return false;
@@ -621,10 +635,17 @@ static bool open_github_page(obs_properties_t *props, obs_property_t *p, void *d
 	return false;
 }
 
-static bool open_website_page(obs_properties_t *props, obs_property_t *p, void *data)
+static bool open_original_page(obs_properties_t *props, obs_property_t *p, void *data)
 {
 	(void)props; (void)p; (void)data;
-	os_open_url_or_path("https://github.com/twistedwolfyt00/flood-tuber-mod-es");
+	os_open_url_or_path("https://github.com/justflood/flood-tuber");
+	return false;
+}
+
+static bool open_donate_page(obs_properties_t *props, obs_property_t *p, void *data)
+{
+	(void)props; (void)p; (void)data;
+	os_open_url_or_path("https://streamelements.com/twistedwolfyt00-f4f00/tip");
 	return false;
 }
 static bool on_motion_type_changed(obs_properties_t *props, obs_property_t *p,
@@ -703,7 +724,6 @@ static void update_action_slots_visibility(obs_properties_t *props, obs_data_t *
 		if (pl) obs_property_set_visible(pl, slot_enabled && is_seq);
 	}
 }
-
 static bool on_action_slot_ui_changed(obs_properties_t *props, obs_property_t *p,
                                       obs_data_t *settings)
 {
@@ -769,7 +789,6 @@ obs_properties_t *flood_tuber_properties(void *data)
 		obs_module_text("save_as_new_btn"), save_as_new_avatar, data);
 	obs_properties_add_button2(lib, "open_folder_btn",
 		obs_module_text("open_folder_btn"), open_library_folder, data);
-
 	// ── 2. Avatar Slots (1..10) ────────────────────────────────────────────
 	obs_properties_t *slots = obs_properties_create();
 	obs_properties_add_group(props, "slots_group",
@@ -1022,8 +1041,13 @@ obs_properties_t *flood_tuber_properties(void *data)
 
 	obs_properties_add_text(about, "about_version", NULL, OBS_TEXT_INFO);
 	obs_properties_add_text(about, "about_author",  NULL, OBS_TEXT_INFO);
+	obs_properties_add_text(about, "about_license", NULL, OBS_TEXT_INFO);
 	obs_properties_add_button2(about, "about_github_btn",
 		obs_module_text("about_github_btn"), open_github_page, data);
+	obs_properties_add_button2(about, "about_original_btn",
+		obs_module_text("about_original_btn"), open_original_page, data);
+	obs_properties_add_button2(about, "about_donate_btn",
+		obs_module_text("about_donate_btn"), open_donate_page, data);
 
 	return props;
 }

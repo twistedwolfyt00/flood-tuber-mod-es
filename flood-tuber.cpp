@@ -1,3 +1,18 @@
+/*
+ * Copyright (C) 2025-2026 justflood (Original Flood Tuber)
+ * Copyright (C) 2026 twistedwolfyt00 (Flood Tuber Mod ES - Idle Motion, Multi-Slot Actions & Translations)
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ */
+
 #include "flood-tuber.h"
 #include "flood-tuber-props.h"
 #include <util/dstr.h>
@@ -55,7 +70,6 @@ static bool check_file_signature(const char *path) {
 
 	return true;
 }
-
 // Calculates total duration of a GIF file by summing Graphic Control Extension delays
 static float get_gif_duration_sec(const char *path)
 {
@@ -135,7 +149,6 @@ static float get_gif_duration_sec(const char *path)
 	if (frame_count <= 1) return 0.0f;
 	return (float)total_cs / 100.0f;
 }
-
 static void update_image(FloodImage *image, const char *path)
 {
 	obs_enter_graphics();
@@ -191,6 +204,7 @@ static void update_image(FloodImage *image, const char *path)
 	image->seq_timer = 0.0f;
 	obs_leave_graphics();
 }
+
 static void collect_files_from_folder(const char *dir, std::vector<std::string> &out)
 {
 	os_dir_t *d = os_opendir(dir);
@@ -217,7 +231,6 @@ static void collect_files_from_folder(const char *dir, std::vector<std::string> 
 		out.push_back(f);
 	}
 }
-
 // Loads a list of images from an OBS editable list array into an IMAGE_SEQUENCE FloodImage
 static void update_image_sequence_from_list(FloodImage *image, obs_data_t *settings, const char *list_key)
 {
@@ -309,7 +322,6 @@ static void update_image_setting(FloodImage *image, obs_data_t *settings, const 
 	}
 	update_image(image, path);
 }
-
 // Rewinds an animation (GIF, WebP, APNG, or Sequence) cleanly back to frame 0
 static void flood_image_rewind(FloodImage *img)
 {
@@ -475,7 +487,6 @@ static void switch_to_slot(struct flood_tuber_data *tuber, int index)
 	if (!name.empty())
 		switch_to_avatar(tuber, name.c_str());
 }
-
 static void on_hotkey_next(void *data, obs_hotkey_id, obs_hotkey_t *, bool pressed)
 {
 	if (pressed) switch_by_offset((struct flood_tuber_data *)data, +1);
@@ -555,7 +566,6 @@ static void *flood_tuber_create(obs_data_t *settings, obs_source_t *source)
 	data->was_talking_effect = false;
 	data->offset_x = 0.0f;
 	data->offset_y = 0.0f;
-
 	data->hotkey_next = obs_hotkey_register_source(source, "flood_tuber.avatar_next",
 		obs_module_text("hotkey_avatar_next"), on_hotkey_next, data);
 	data->hotkey_prev = obs_hotkey_register_source(source, "flood_tuber.avatar_prev",
@@ -737,7 +747,6 @@ static void flood_tuber_update(void *data_ptr, obs_data_t *settings)
 	data->time_until_next_action = compute_random_interval(data->action_interval_min, data->action_interval_max);
 	data->time_until_next_blink = compute_random_interval(data->blink_interval_min, data->blink_interval_max);
 }
-
 static float compute_action_target_duration(struct flood_tuber_data *data, int slot_idx)
 {
 	if (!data->action_auto_duration) {
@@ -806,7 +815,6 @@ static void flood_tuber_tick(void *data_ptr, float seconds)
 			data->timer_talk_anim = 0.0f;
 		}
 	}
-
 	if (data->current_state != AvatarState::TALKING) {
 		if (data->current_state == AvatarState::ACTION) {
 			data->timer_action += seconds;

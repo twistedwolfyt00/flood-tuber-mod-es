@@ -1,112 +1,55 @@
 [🇪🇸 Español](README.es.md) | [🇬🇧 English](README.md) | [🇹🇷 Türkçe](README.tr.md)
 
-# Flood Tuber Mod ES - Plugin para OBS
+# Flood Tuber Mod ES - Plugin para OBS (Basado en Flood Tuber de justflood)
 
-**Flood Tuber Mod ES** es una versión modificada y mejorada del plugin ligero y nativo para OBS Studio **Flood Tuber** (creado originalmente por *justflood*), diseñado para dar vida a tus directos con avatares PNGTuber reactivos al audio. Detecta el nivel de volumen de tu micrófono para animar tu avatar al hablar, parpadear y ejecutar acciones aleatorias mientras estás en silencio, sin configuraciones complejas.
+**Flood Tuber Mod ES** es una bifurcación (*fork*) gratuita, modificada y ampliada del plugin nativo para OBS Studio **[Flood Tuber](https://github.com/justflood/flood-tuber)**, creado originalmente por **justflood**.
 
-## Novedades de esta modificación (`flood-tuber-mod-es`)
-
-*   **🇪🇸 Soporte completo en Español:** Interfaz y textos totalmente traducidos al español (`es-ES.ini`), además de actualizaciones en inglés, francés, japonés, turco y chino.
-*   **💤 Movimiento en Reposo (Idle Motion):** Configura efectos visuales independientes (`Rebote`, `Temblor`, `Oscilación` o `Ninguno`) con velocidad e intensidad ajustables cuando el personaje **no está hablando**.
-*   **🎲 Acciones Aleatorias Multi-Cupo (1 a 10):** Abre de 1 hasta 10 cupos dinámicos de animación en reposo. Tras permanecer en silencio durante un intervalo aleatorio configurable (por ejemplo, entre 3 y 5 segundos), el avatar elige al azar uno de los cupos cargados y lo reproduce.
-*   **🎞️ Secuencias de Imágenes Numeradas:** Además de archivos animados (**GIF**, **WebP** y **APNG**), cada cupo de acción detecta automáticamente filas de imágenes numeradas consecutivas (por ejemplo `anim_01.png`, `anim_02.png`...) con velocidad por fotograma configurable en milisegundos.
-
-## Características principales
-
-*   **🎙️ Reactivo al Audio:** Cambia automáticamente entre los estados de reposo (Idle) y hablando (Talking) según la entrada de tu micrófono.
-*   **🖼️ Animación al hablar de 3 fotogramas:** Soporta `Talk A`, `Talk B` y `Talk C` (y sus variantes con parpadeo) para una sincronización labial más fluida y natural.
-*   **📚 Biblioteca de Avatares:** Sistema integrado para cargar, guardar y cambiar entre distintos avatares (imágenes + configuración) con un clic o mediante atajos de teclado (hotkeys).
-*   **👀 Parpadeo Automático:** Añade vida a tu avatar con intervalos y duración de parpadeo configurables.
-*   **🌊 Efectos de Movimiento (Motion):**
-    *   **Temblor (Shake):** El avatar vibra al hablar o en reposo.
-    *   **Rebote (Bounce):** El avatar salta arriba y abajo.
-    *   **Oscilación (Oscillating):** El avatar se mueve suavemente en onda sinusoidal.
-    *   **Ninguno (None):** Imagen estática.
-*   **⚡ Velocidad de Boca Ajustable:** Controla qué tan rápido cambia la animación de la boca mediante un deslizador dedicado.
-*   **↔️ Modo Espejo (Mirror):** Voltea tu avatar horizontalmente con una sola casilla.
-*   **🛠️ Configuración por Avatar:** Cada avatar en la biblioteca guarda su propio archivo `settings.ini` con sus umbrales, velocidades, cupos y tiempos personalizados.
-
-## Instalación
-
-Puedes descargar la última versión compilada desde la sección de lanzamientos de este repositorio:
-
-*   **[GitHub Releases (flood-tuber-mod-es)](https://github.com)**
-
-> **📌 Compatibilidad de versión con OBS Studio:**
-> *   **OBS Studio 33.0.0 y superior:** Usa las versiones basadas en **v1.2.0+** (compatible con la nueva API gráfica de OBS 33).
-
-### Opción 1: Instalación manual / Portable (Windows)
-1.  Descarga el archivo `.zip` desde Releases.
-2.  Extrae la carpeta `flood-tuber` directamente en `C:\ProgramData\obs-studio\plugins\` (de modo que existan `C:\ProgramData\obs-studio\plugins\flood-tuber\bin\64bit\flood-tuber.dll` y `C:\ProgramData\obs-studio\plugins\flood-tuber\data`).
-3.  *(Si actualizas desde una versión antigua)* Elimina archivos previos en `C:\Program Files\obs-studio\obs-plugins\64bit\flood-tuber.dll` y `C:\Program Files\obs-studio\data\obs-plugins\flood-tuber` para evitar conflictos.
-4.  Reinicia OBS Studio.
-
-### Opción 2: Linux (Compilación e instalación)
-1. Instala las dependencias necesarias (ejemplo en Ubuntu/Debian):
-   ```bash
-   sudo apt install build-essential cmake libobs-dev libwebp-dev
-   ```
-2. Compila el plugin:
-   ```bash
-   cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
-   cmake --build build -j\$(nproc)
-   ```
-3. Instálalo en tu carpeta de plugins de OBS:
-   * **OBS Nativo / Sistema:**
-     ```bash
-     mkdir -p ~/.config/obs-studio/plugins/flood-tuber/bin/64bit
-     mkdir -p ~/.config/obs-studio/plugins/flood-tuber/data
-     cp build/flood-tuber.so ~/.config/obs-studio/plugins/flood-tuber/bin/64bit/
-     cp -r data/* ~/.config/obs-studio/plugins/flood-tuber/data/
-     ```
-   * **OBS Flatpak:**
-     ```bash
-     mkdir -p ~/.var/app/com.obsproject.Studio/config/obs-studio/plugins/flood-tuber/bin/64bit
-     mkdir -p ~/.var/app/com.obsproject.Studio/config/obs-studio/plugins/flood-tuber/data
-     cp build/flood-tuber.so ~/.var/app/com.obsproject.Studio/config/obs-studio/plugins/flood-tuber/bin/64bit/
-     cp -r data/* ~/.var/app/com.obsproject.Studio/config/obs-studio/plugins/flood-tuber/data/
-     ```
-4. Reinicia OBS Studio.
-
-## Uso básico
-
-1.  Añade una nueva fuente **"Avatar Flood Tuber"** (`Flood Tuber Avatar`) a tu escena.
-2.  **Selecciona la fuente de audio:** Elige tu micrófono en la lista de propiedades.
-3.  **Carga o configura un avatar:**
-    *   En **Biblioteca de avatares**, selecciona un avatar y pulsa **"Cargar y aplicar avatar"**.
-    *   O selecciona manualmente tus imágenes para Reposo, Hablar, Parpadeo y los cupos de Acción en reposo.
-4.  **Personaliza:**
-    *   Ajusta el **Umbral de activación** según el volumen de tu voz.
-    *   Configura los **Cupos de acción en reposo (1–10)** y los tiempos de espera mínima/máxima en silencio.
-    *   Elige efectos de **Movimiento al hablar** y **Movimiento al no hablar** según tu estilo.
-
-## Crear tu propio avatar
-
-### 🛠️ Método fácil: Flood Tuber Package Builder (Herramienta Web)
-Para evitar errores al nombrar archivos o problemas de alineación, puedes usar la herramienta web creada por **Mardios Lambda** ([@Poste2Travail](https://github.com)):
-
-👉 **[Abrir Flood Tuber Package Builder](https://github.io)** | [Repositorio en GitHub](https://github.com)
+* **Propósito de este mod:** Añadir traducción completa al español y nuevas mecánicas de animación en reposo (movimiento cuando no hablas y acciones aleatorias multi-cupo) manteniendo la ligereza del plugin original.
+* **Versión base utilizada:** Desarrollado sobre **Flood Tuber v1.3.0+** (compatible con OBS Studio 33.0.0 y superiores, así como versiones anteriores mediante compilación).
+* **Apoyo al proyecto original:** Si buscas la versión estándar oficial o quieres apoyar directamente al creador original, te invitamos a visitar y dar estrella al repositorio oficial de **[justflood/flood-tuber](https://github.com/justflood/flood-tuber)**.
+* **Transparencia y seguridad (Código 100 % abierto):** Este plugin es completamente libre de virus, rastreadores o código malicioso. Todo el código fuente modificado está publicado abiertamente en este repositorio bajo la licencia **GNU GPLv2** para que cualquier usuario o desarrollador pueda revisarlo y compilarlo por sí mismo. *(Nota: Al ser un proyecto comunitario sin certificado digital comercial de pago, Windows SmartScreen puede mostrar un aviso de "Editor desconocido" la primera vez que lo ejecutes; es totalmente normal en software open-source).*
 
 ---
 
-### 📁 Configuración manual: Guía estricta de nombres de archivo
+## Novedades agregadas en esta modificación (`flood-tuber-mod-es`)
 
-> **⚠️ IMPORTANTE: NOMBRES DE ARCHIVO EXACTOS**
-> Al guardar o cargar un avatar desde la carpeta de biblioteca, el plugin busca nombres exactos dentro de la subcarpeta del avatar:
+* **🇪🇸 Localización completa al Español y Multi-idioma:** Interfaz y tooltips totalmente traducidos al español (`es-ES.ini`), además de actualizaciones en inglés (`en-US.ini`), francés (`fr-FR.ini`), japonés (`ja-JP.ini`), turco (`tr-TR.ini`) y chino (`zh-CN.ini`).
+* **💤 Movimiento en Reposo (Idle Motion):** Configura efectos visuales independientes (`Rebote`, `Temblor`, `Oscilación` o `Ninguno`) con velocidad (%) e intensidad (px) ajustables mientras el avatar **no está hablando**.
+* **🎲 Acciones Aleatorias Multi-Cupo (1 a 10):** Abre dinámicamente de 1 hasta 10 cupos de animación en reposo. Tras permanecer en silencio durante un intervalo aleatorio configurable (por ejemplo, entre 3 y 5 segundos), el avatar elige al azar uno de los cupos cargados y lo reproduce.
+* **🎞️ Soporte para Secuencias de Imágenes Numeradas:** Además de archivos animados (**GIF**, **WebP** y **APNG**), cada cupo de acción permite cargar listas o carpetas de imágenes consecutivas (por ejemplo `anim_01.png`, `anim_02.png`...) con tiempo por fotograma configurable en milisegundos y cálculo automático de duración del ciclo.
+* **ℹ️ Panel "Acerca de" integrado:** Acceso directo desde las propiedades del plugin en OBS al repositorio original de `justflood`, a este repositorio y a la página de apoyo del proyecto.
 
-1.  Haz clic en **"Abrir carpeta de avatares"** en las propiedades del plugin.
-2.  Crea una nueva carpeta con el nombre de tu avatar (ej. `Mi Avatar`).
-3.  Coloca tus imágenes dentro con estos nombres exactos:
-    *   `idle.png` *(obligatoria)*
-    *   `talk_a.png`, `talk_b.png`, `talk_c.png`
-    *   `blink.png`
-    *   `action.png` *(Cupo 1)* y `action_2.png` hasta `action_10.png` *(Cupos adicionales)*
-    *   *(Opcional)* `talk_a_blink.png`, `talk_b_blink.png`, `talk_c_blink.png` para parpadear mientras hablas.
-4.  En OBS, pulsa **"Actualizar lista de avatares"**, elige tu carpeta y haz clic en **"Cargar y aplicar avatar"**.
+---
+
+## Características principales
+
+* **🎙️ Reactivo al Audio:** Cambia automáticamente entre los estados de reposo (*Idle*) y hablando (*Talking*) según el umbral de volumen (dB) y el retardo de cierre configurados para tu micrófono.
+* **🖼️ Animación al hablar de 3 fotogramas + Parpadeo:** Soporta `Talk A`, `Talk B` y `Talk C`, además de variantes específicas con ojos cerrados (`talk_a_blink.png`, etc.) para una sincronización labial natural.
+* **📚 Biblioteca de Avatares y Atajos (Hotkeys):** Guarda, carga y alterna entre hasta **10 ranuras rápidas de avatares** (imágenes + configuración `settings.ini`) con un clic o mediante atajos de teclado de OBS.
+* **👀 Parpadeo Automático:** Intervalos mínimos/máximos aleatorios y duración ajustable.
+* **🌊 Efectos de Movimiento independientes (Hablando y en Reposo):**
+  * **Temblor (Shake):** Vibración dinámica.
+  * **Rebote (Bounce):** Salto vertical suave.
+  * **Oscilación (Oscillating):** Movimiento fluido en onda sinusoidal.
+  * **Ninguno (None):** Avatar estático.
+* **🎞️ Detección inteligente de formatos:** Soporta **PNG**, **APNG**, **WebP**, **GIF**, **JPG**, **BMP**, **TGA** y **Secuencias de imágenes**, detectando animaciones reales incluso si la extensión del archivo está mal nombrada.
+* **📐 Normalización de tamaño y Modo Espejo:** Permite fijar una altura de referencia común para que todos tus avatares mantengan el mismo tamaño en pantalla al cambiar entre ellos, además de voltearlos horizontalmente con una casilla.
+## Uso rápido en OBS
+1. Crea una fuente **Avatar Flood Tuber** en tu escena.
+2. Elige tu micrófono en **Fuente de audio** y calibra el **Umbral de activación (dB)**.
+3. Carga un avatar desde la biblioteca o asigna tus imágenes manualmente (`idle.png` es obligatoria).
+4. Configura los efectos de **Movimiento al hablar**, **Movimiento al no hablar** y los **Cupos de acción en reposo (1–10)**.
+
+## Crear tus propios avatares
+* **Herramienta Web:** Usa el [Package Builder](https://github.com/justflood/flood-tuber) de Mardios Lambda para armar el `.zip` sin errores de nombres.
+* **Carpeta manual:** Crea una subcarpeta en `avatars/` con `idle.png`, `talk_a.png` (`_b`, `_c`), `blink.png` y `action.png` (`action_2.png` a `action_10.png`).
+
+## Apoyar el proyecto (Donaciones)
+Este plugin es gratuito y de código abierto. Si las mejoras te resultan útiles y deseas apoyar su desarrollo:
+* **Donaciones en StreamElements:** https://streamelements.com/twistedwolfyt00-f4f00/tip
 
 ## Créditos y Licencia
+* **Autor original:** justflood — https://github.com/justflood/flood-tuber
+* **Modificación (`flood-tuber-mod-es`):** twistedwolfyt00 — https://github.com/twistedwolfyt00/flood-tuber-mod-es
 
-*   **Autor original:** [justflood](https://github.com)
-*   **Modificación y mejoras (`flood-tuber-mod-es`):** [twistedwolfyt00](https://github.com/twistedwolfyt00/flood-tuber-mod-es)
-
-Este proyecto está licenciado bajo la **GNU General Public License v2.0 (GPLv2)**.
+Obra derivada distribuida bajo la licencia **GNU General Public License v2.0 (GPLv2)**. Consulta `LICENSE` para más detalles.

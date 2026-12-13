@@ -1,114 +1,60 @@
 [🇪🇸 Español](README.es.md) | [🇬🇧 English](README.md) | [🇹🇷 Türkçe](README.tr.md)
 
-# Flood Tuber Mod ES - OBS Eklentisi
+# Flood Tuber Mod ES - OBS Eklentisi (justflood yapımı Flood Tuber tabanlıdır)
 
-**Flood Tuber Mod ES**, yayınlarınıza hayat katan hafif ve güçlü tepkisel PNGTuber avatar eklentisi **Flood Tuber**'ın (orijinal yapımcı: *justflood*) geliştirilmiş ve özelleştirilmiş sürümüdür. Mikrofonunuzun ses seviyesini algılayarak avatarınızı konuşma, göz kırpma, boşta hareket ve sessizlikte rastgele oynatılan çoklu aksiyon animasyonlarıyla canlandırır.
+**Flood Tuber Mod ES**, orijinal olarak **justflood** tarafından geliştirilen yerel OBS Studio eklentisi **Flood Tuber**'ın ücretsiz, düzenlenmiş ve genişletilmiş bir çatalıdır (*fork*).
 
-## Bu Sürümdeki Yenilikler (`flood-tuber-mod-es`)
-
-*   **🇪🇸 Tam İspanyolca Dil Desteği:** İspanyolca (`es-ES.ini`) çevirisi eklendi; İngilizce, Fransızca, Japonca, Türkçe ve Çince dil dosyaları güncellendi.
-*   **💤 Boşta Hareket Efektleri (Idle Motion):** Avatar **konuşmuyorken** çalışacak bağımsız hareket efektlerini (`Zıplama`, `Titreme`, `Salınım` veya `Yok`), hızını ve gücünü ayarlayabilirsiniz.
-*   **🎲 Çoklu Rastgele Aksiyon Yuvaları (1–10):** 1'den 10'a kadar dinamik boşta aksiyon yuvası açabilirsiniz. Avatar ayarlanan rastgele sessizlik süresi (örneğin 3–5 saniye) boyunca konuşmadığında, dolu yuvalardan birini rastgele seçip oynatır.
-*   **🎞️ Numaralı Görsel Dizisi Desteği:** Hareketli **GIF**, **WebP** ve **APNG** dosyalarına ek olarak, aksiyon yuvaları ardışık numaralandırılmış görsel dizilerini (örneğin `anim_01.png`, `anim_02.png`...) otomatik algılar ve kare süresini milisaniye cinsinden ayarlamanıza olanak tanır.
-
-## Özellikler
-
-*   **🎙️ Sese Duyarlı:** Mikrofon girişine göre otomatik olarak "Bekleme" (Idle) ve "Konuşma" (Talking) modları arasında geçiş yapar.
-*   **🖼️ 3-Kare Konuşma Animasyonu:** Daha akıcı ve doğal konuşma efektleri için `Talk A`, `Talk B` ve `Talk C` karelerini (ve göz kırpma varyasyonlarını) destekler.
-*   **📚 Avatar Kütüphanesi:** Hazır avatar setlerini (görseller + ayarlar) tek tıkla veya kısayol tuşlarıyla yükleyip değiştirebileceğiniz dahili kütüphane sistemi.
-*   **👀 Otomatik Göz Kırpma:** Avatarınıza canlılık katmak için ayarlanabilir aralıklarla göz kırpma animasyonu.
-*   **🌊 Hareket Efektleri (Konuşma ve Boşta):**
-    *   **Shake (Titreme):** Avatar titrer.
-    *   **Bounce (Zıplama):** Avatar yukarı aşağı zıplar.
-    *   **Oscillating (Salınım):** Avatar sinüs dalgası gibi hareket eder.
-    *   **None (Yok):** Sabit durur.
-*   **🎞️ Gelişmiş Animasyon Desteği:** **APNG**, **WebP**, **GIF** ve **Numaralı Görsel Dizileri** için tam destek.
-    *   **Akıllı Algılama:** Dosya uzantısı yanlış olsa bile (.png olarak kaydedilmiş APNG gibi) animasyonları otomatik algılar.
-*   **⚡ Konuşma Animasyon Hızı:** Avatarınızın konuşma hızını (ağız hareketlerini) özel bir kaydırıcı ile ayarlayın.
-*   **↔️ Aynalama (Mirror):** Tek bir kutucuk ile avatarınızı yatay olarak çevirebilirsiniz.
-*   **🛠️ Avatara Özel Ayarlar:** Kütüphanedeki her avatarın hassasiyet, hız, yuva sayısı ve zamanlama ayarlarını içeren kendi `settings.ini` dosyası olabilir.
-
-## Kurulum
-
-En güncel sürümü bu deponun Releases sayfasından indirebilirsiniz:
-
-*   **[GitHub Releases (flood-tuber-mod-es)](https://github.com)**
-
-> **📌 OBS Studio Sürüm Uyumluluğu:**
-> *   **OBS Studio 33.0.0 ve üzeri:** **v1.2.0+** tabanlı sürümleri kullanın.
-
-### Seçenek 1: Taşınabilir / Zip (Manuel - Windows)
-1.  Releases sayfasından `.zip` dosyasını indirin.
-2.  Arşiv içindeki `flood-tuber` klasörünü doğrudan `C:\ProgramData\obs-studio\plugins\` dizinine çıkarın (`C:\ProgramData\obs-studio\plugins\flood-tuber\bin\64bit\flood-tuber.dll` ve `C:\ProgramData\obs-studio\plugins\flood-tuber\data` oluşacak şekilde).
-3.  *(Eski bir sürümden güncelliyorsanız)* Çakışmaları önlemek için eski `C:\Program Files\obs-studio\obs-plugins\64bit\flood-tuber.dll` dosyasını ve `C:\Program Files\obs-studio\data\obs-plugins\flood-tuber` klasörünü silin.
-4.  OBS Studio'yu yeniden başlatın.
-
-### Seçenek 2: Linux (Derleme ve Kurulum)
-1. Gerekli bağımlılıkları yükleyin (Ubuntu/Debian örneği):
-   ```bash
-   sudo apt install build-essential cmake libobs-dev libwebp-dev
-   ```
-2. Eklentiyi derleyin:
-   ```bash
-   cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
-   cmake --build build -j\$(nproc)
-   ```
-3. OBS eklenti dizininize kurun:
-   * **Yerel / Sistem OBS:**
-     ```bash
-     mkdir -p ~/.config/obs-studio/plugins/flood-tuber/bin/64bit
-     mkdir -p ~/.config/obs-studio/plugins/flood-tuber/data
-     cp build/flood-tuber.so ~/.config/obs-studio/plugins/flood-tuber/bin/64bit/
-     cp -r data/* ~/.config/obs-studio/plugins/flood-tuber/data/
-     ```
-   * **Flatpak OBS:**
-     ```bash
-     mkdir -p ~/.var/app/com.obsproject.Studio/config/obs-studio/plugins/flood-tuber/bin/64bit
-     mkdir -p ~/.var/app/com.obsproject.Studio/config/obs-studio/plugins/flood-tuber/data
-     cp build/flood-tuber.so ~/.var/app/com.obsproject.Studio/config/obs-studio/plugins/flood-tuber/bin/64bit/
-     cp -r data/* ~/.var/app/com.obsproject.Studio/config/obs-studio/plugins/flood-tuber/data/
-     ```
-4. OBS Studio'yu yeniden başlatın.
-
-## Kullanım
-
-1.  Sahnenize yeni bir **"Flood Tuber Avatarı"** (`Flood Tuber Avatar`) kaynağı ekleyin.
-2.  **Ses Kaynağını Seçin:** Özellikler listesinden mikrofonunuzu seçin.
-3.  **Avatar Yükleyin:**
-    *   "Avatar Kütüphanesi" altından bir hazır ayar seçin ve **"Avatarı Yükle & Uygula"** butonuna basın.
-    *   Veya Boşta, Konuşma, Göz Kırpma ve Boşta Aksiyon yuvaları için görsellerinizi manuel seçin.
-4.  **Özelleştirin:**
-    *   **Aktivasyon Eşiği** ayarını ses seviyenize göre düzenleyin.
-    *   **Boşta Aksiyon Yuvaları (1–10)** sayısını ve Min/Max sessizlik bekleme sürelerini belirleyin.
-    *   **Konuşma Hareketi** ve **Boşta Hareket** efektlerini seçin.
-
-## Kendi Avatarınızı Oluşturma
-
-### 🛠️ Kolay Yol: Flood Tuber Paket Oluşturucu (Web Aracı)
-Topluluk geliştiricisi **Mardios Lambda** ([@Poste2Travail](https://github.com)) tarafından hazırlanan tarayıcı tabanlı aracı kullanabilirsiniz:
-
-👉 **[Flood Tuber Paket Oluşturucu'yu Aç](https://github.io)** | [GitHub Deposu](https://github.com)
+* **Bu modun amacı:** Orijinal eklentinin hafif yapısını koruyarak tam İspanyolca dil desteği, güncellenmiş çoklu dil seçenekleri ve yeni boşta animasyon mekanikleri (konuşmuyorken hareket efektleri ve çoklu rastgele boşta aksiyon yuvaları) eklemektir.
+* **Kullanılan temel sürüm:** **Flood Tuber v1.3.0+** tabanlıdır (OBS Studio 33.0.0 ve üzeri sürümlerle uyumludur; kaynak koddan derlendiğinde eski sürümlerde de çalışır).
+* **Orijinal projeye destek:** Resmi standart sürümü arıyorsanız veya orijinal yapımcıya doğrudan destek olmak istiyorsanız **https://github.com/justflood/flood-tuber** deposunu ziyaret etmenizi ve yıldız vermenizi öneririz.
+* **Şeffaflık ve güvenlik (%100 Açık Kaynak):** Bu eklenti tamamen virüs, izleyici veya zararlı kod içermez. Değiştirilen tüm kaynak kodlar, herhangi bir kullanıcının veya geliştiricinin kendi başına inceleyip derleyebilmesi için **GNU GPLv2** lisansı altında bu depoda açık olarak yayınlanmıştır. *(Not: Ücretli ticari dijital sertifikaya sahip olmayan topluluk tabanlı açık kaynak bir proje olduğu için Windows SmartScreen ilk çalıştırmada "Bilinmeyen Yayıncı" uyarısı gösterebilir; bu durum açık kaynak yazılımlar için tamamen normaldir).*
 
 ---
 
-### 📁 Manuel Kurulum: Katı Dosya İsimlendirme Rehberi
+## Bu Sürümdeki Yenilikler (`flood-tuber-mod-es`)
 
-> **⚠️ ÖNEMLİ: KESİN DOSYA İSİMLENDİRMESİ**
-> Kütüphane klasöründen avatar yüklerken eklenti klasör içinde tam olarak aşağıdaki dosya adlarını arar:
+* **🇪🇸 Tam İspanyolca ve Çoklu Dil Desteği:** Arayüz ve ipuçları tamamen İspanyolcaya (`es-ES.ini`) çevrildi; ayrıca İngilizce (`en-US.ini`), Fransızca (`fr-FR.ini`), Japonca (`ja-JP.ini`), Türkçe (`tr-TR.ini`) ve Çince (`zh-CN.ini`) dil dosyaları güncellendi.
+* **💤 Boşta Hareket Efektleri (Idle Motion):** Avatar **konuşmuyorken** çalışacak bağımsız görsel efektleri (`Zıplama`, `Titreme`, `Salınım` veya `Yok`), hız (%) ve güç (px) ayarlarıyla birlikte yapılandırabilirsiniz.
+* **🎲 Çoklu Rastgele Boşta Aksiyon Yuvaları (1–10):** Dinamik olarak 1'den 10'a kadar boşta aksiyon yuvası açabilirsiniz. Avatar ayarlanan rastgele sessizlik süresi (örneğin 3–5 saniye) boyunca konuşmadığında, yüklü yuvalardan birini rastgele seçer ve oynatır.
+* **🎞️ Numaralı Görsel Dizisi Desteği:** Hareketli dosyalara (**GIF**, **WebP** ve **APNG**) ek olarak her aksiyon yuvası, ardışık numaralandırılmış görsel listelerini veya klasörlerini (örneğin `anim_01.png`, `anim_02.png`...) milisaniye cinsinden kare süresi ayarı ve otomatik döngü süresi hesaplamasıyla yüklemenize olanak tanır.
+* **ℹ️ Dahili "Hakkında" Paneli:** OBS içindeki eklenti özelliklerinden orijinal `justflood` deposuna, bu depoya ve proje destek sayfasına doğrudan erişim sağlar.
 
-1.  Özelliklerdeki **"Avatar Klasörünü Aç"** butonuna tıklayın.
-2.  Avatarınızın ismiyle yeni bir klasör oluşturun (örn: `Benim Avatarim`).
-3.  Görsellerinizi içine atın ve şu şekilde adlandırın:
-    *   `idle.png` *(zorunlu)*
-    *   `talk_a.png`, `talk_b.png`, `talk_c.png`
-    *   `blink.png`
-    *   `action.png` *(Yuva 1)* ve `action_2.png` – `action_10.png` *(ek yuvalar)*
-    *   *(İsteğe bağlı)* Konuşurken göz kırpmak için `talk_a_blink.png`, `talk_b_blink.png`, `talk_c_blink.png`.
-4.  OBS'de **"Avatar Listesini Yenile"** butonuna basın, yeni klasörünüzü seçin ve **"Avatarı Yükle & Uygula"** butonuna tıklayın.
+---
+
+## Temel Özellikler
+
+* **🎙️ Sese Duyarlı:** Mikrofonunuz için ayarlanan ses eşiğine (dB) ve bırakma gecikmesine göre Bekleme (*Idle*) ve Konuşma (*Talking*) durumları arasında otomatik geçiş yapar.
+* **🖼️ 3-Kare Konuşma Animasyonu + Göz Kırpma:** Doğal dudak senkronizasyonu için `Talk A`, `Talk B` ve `Talk C` karelerinin yanı sıra kapalı göz varyasyonlarını (`talk_a_blink.png` vb.) destekler.
+* **📚 Avatar Kütüphanesi ve Kısayollar (Hotkeys):** Tek tıkla veya OBS kısayol tuşlarıyla **10 adede kadar hızlı avatar yuvasını** (görseller + `settings.ini` ayarları) kaydedin, yükleyin ve değiştirin.
+* **👀 Otomatik Göz Kırpma:** Ayarlanabilir rastgele minimum/maksimum aralıklar ve kırpma süresi sunar.
+* **🌊 Bağımsız Hareket Efektleri (Konuşma ve Boşta):**
+  * **Titreme (Shake):** Dinamik titreşim.
+  * **Zıplama (Bounce):** Yumuşak dikey zıplama.
+  * **Salınım (Oscillating):** Akıcı sinüs dalgası hareketi.
+  * **Yok (None):** Sabit avatar.
+* **🎞️ Akıllı Format Algılama:** **PNG**, **APNG**, **WebP**, **GIF**, **JPG**, **BMP**, **TGA** ve **Görsel Dizilerini** destekler; dosya uzantısı yanlış adlandırılmış olsa bile gerçek animasyonları otomatik algılar.
+* **📐 Boyut Sabitleme ve Aynalama Modu:** Avatarlar arasında geçiş yaparken ekrandaki boyutun aynı kalması için ortak bir referans yüksekliği belirlemenize ve tek kutucukla yatay olarak çevirmenize olanak tanır.
+## OBS'de Hızlı Kullanım
+
+1. Sahnenize yeni bir **Flood Tuber Avatarı** kaynağı ekleyin.
+2. **Ses Kaynağı** altından mikrofonunuzu seçin ve **Aktivasyon Eşiği (dB)** ayarını yapın.
+3. Kütüphaneden bir avatar yükleyin veya görsellerinizi manuel olarak seçin (`idle.png` zorunludur).
+4. **Konuşma Hareketi**, **Boşta Hareket** ve **Boşta Aksiyon Yuvaları (1–10)** ayarlarını yapılandırın.
+
+## Kendi Avatarlarınızı Oluşturma
+
+* **Web Aracı:** Dosya adı hataları olmadan `.zip` paketinizi oluşturmak için Mardios Lambda'nın [Package Builder](https://github.com/justflood/flood-tuber) aracını kullanın.
+* **Manuel Klasör:** `avatars/` içinde `idle.png`, `talk_a.png` (`_b`, `_c`), `blink.png` ve `action.png` (`action_2.png` – `action_10.png`) dosyalarını içeren bir alt klasör oluşturun.
+
+## Projeyi Destekle (Bağış)
+
+Bu eklenti tamamen ücretsiz ve açık kaynaklıdır. Bu geliştirmeleri faydalı buluyorsanız ve devam eden geliştirme sürecine destek olmak isterseniz:
+
+* **StreamElements üzerinden bağış yapın:** https://streamelements.com/twistedwolfyt00-f4f00/tip
 
 ## Katkıda Bulunanlar ve Lisans
 
-*   **Orijinal Yapımcı:** [justflood](https://github.com)
-*   **Geliştirilmiş Sürüm (`flood-tuber-mod-es`):** [twistedwolfyt00](https://github.com/twistedwolfyt00/flood-tuber-mod-es)
+* **Orijinal Yapımcı:** justflood — https://github.com/justflood/flood-tuber
+* **Düzenleme (`flood-tuber-mod-es`):** twistedwolfyt00 — https://github.com/twistedwolfyt00/flood-tuber-mod-es
 
-Bu proje GNU General Public License v2.0 (GPLv2) Lisansı altında lisanslanmıştır.
+**GNU General Public License v2.0 (GPLv2)** lisansı altında dağıtılan türev bir çalışmadır. Ayrıntılar için `LICENSE` dosyasına bakın.

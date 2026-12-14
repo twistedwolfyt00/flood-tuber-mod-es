@@ -698,8 +698,8 @@ static void save_avatar_assets(const char *target_dir, obs_data_t *settings)
 						const char *src_f = source_files[f_idx].c_str();
 						const char *ext = get_file_extension(src_f);
 						char tmp_name[64], final_name[64];
-						snprintf(tmp_name, sizeof(tmp_name), ".tmp_seq_%03zu%s", f_idx + 1, ext);
-						snprintf(final_name, sizeof(final_name), "Sequence %03zu%s", f_idx + 1, ext);
+						snprintf(tmp_name, sizeof(tmp_name), ".tmp_seq_%03d%s", (int)(f_idx + 1), ext);
+						snprintf(final_name, sizeof(final_name), "Sequence %03d%s", (int)(f_idx + 1), ext);
 
 						struct dstr tmp_dst = {0}, final_dst = {0};
 						dstr_copy(&tmp_dst, seq_dir.array);

@@ -72,7 +72,6 @@ static const char *get_file_extension(const char *path)
 	}
 	return ".png";
 }
-
 static bool has_valid_image_ext(const char *filename)
 {
 	if (!filename) return false;
@@ -112,6 +111,7 @@ static void collect_sorted_images_from_dir(const char *dir, std::vector<std::str
 		out.push_back(f);
 	}
 }
+
 static const char *get_custom_dir(obs_data_t *settings)
 {
 	const char *path = obs_data_get_string(settings, "custom_avatars_path");
@@ -161,7 +161,6 @@ static char *resolve_avatar_dir(const char *avatar_name, obs_data_t *settings)
 		BLOG(LOG_WARNING, "resolve: avatar not found: %s", avatar_name);
 	return data_path;
 }
-
 static bool enum_audio_sources(void *data, obs_source_t *source)
 {
 	obs_property_t *list = (obs_property_t *)data;
@@ -235,7 +234,6 @@ static bool refresh_avatar_lists(obs_properties_t *props, obs_property_t *p, voi
 	obs_data_release(settings);
 	return true;
 }
-
 bool apply_avatar_to_settings(obs_data_t *settings, const char *avatar_name, bool as_default)
 {
 	char *base_dir = resolve_avatar_dir(avatar_name, settings);
@@ -261,6 +259,7 @@ bool apply_avatar_to_settings(obs_data_t *settings, const char *avatar_name, boo
 		if (as_default) obs_data_set_default_array(settings, key, arr);
 		else obs_data_set_array(settings, key, arr);
 	};
+
 	auto set_img = [&](const char *key, const char *base_name) {
 		const char *exts[] = {".png", ".gif", ".webp", ".apng", ".jpg", ".jpeg", ".bmp", ".tga", NULL};
 		for (int e = 0; exts[e]; e++) {
@@ -414,6 +413,7 @@ bool apply_avatar_to_settings(obs_data_t *settings, const char *avatar_name, boo
 	bfree(base_dir);
 	return true;
 }
+
 void flood_tuber_defaults(obs_data_t *settings)
 {
 	obs_data_set_default_string(settings, "audio_source", "");
@@ -501,7 +501,6 @@ static bool clear_talk_1_blink(obs_properties_t *, obs_property_t *, void *d) { 
 static bool clear_talk_2_blink(obs_properties_t *, obs_property_t *, void *d) { return clear_setting_helper(d, "path_talk_2_blink"); }
 static bool clear_talk_3(obs_properties_t *, obs_property_t *, void *d)       { return clear_setting_helper(d, "path_talk_3"); }
 static bool clear_talk_3_blink(obs_properties_t *, obs_property_t *, void *d) { return clear_setting_helper(d, "path_talk_3_blink"); }
-
 static void write_settings_ini(const char *dir_path, obs_data_t *settings, const char *override_name = NULL)
 {
 	struct dstr ini_path = {0};
@@ -619,7 +618,6 @@ static bool copy_file_safe(const char *src, const char *dst)
 	fclose(out);
 	return true;
 }
-
 static void save_avatar_assets(const char *target_dir, obs_data_t *settings)
 {
 	struct { const char *key; const char *base_name; } img_map[] = {
@@ -900,6 +898,7 @@ static bool open_donate_page(obs_properties_t *props, obs_property_t *p, void *d
 	os_open_url_or_path("https://streamelements.com/twistedwolfyt00-f4f00/tip");
 	return false;
 }
+
 static bool on_motion_type_changed(obs_properties_t *props, obs_property_t *p,
                                    obs_data_t *settings)
 {
@@ -921,7 +920,6 @@ static bool on_idle_motion_type_changed(obs_properties_t *props, obs_property_t 
 	obs_property_set_visible(obs_properties_get(props, "idle_motion_strength"), show);
 	return true;
 }
-
 static bool on_use_reference_height_changed(obs_properties_t *props, obs_property_t *p,
                                             obs_data_t *settings)
 {
@@ -1074,16 +1072,8 @@ obs_properties_t *flood_tuber_properties(void *data)
 
 	typedef bool (*clear_cb_t)(obs_properties_t *, obs_property_t *, void *);
 	clear_cb_t action_clear_cbs[FLOOD_ACTION_SLOT_COUNT] = {
-		clear_action,
-		clear_action_2,
-		clear_action_3,
-		clear_action_4,
-		clear_action_5,
-		clear_action_6,
-		clear_action_7,
-		clear_action_8,
-		clear_action_9,
-		clear_action_10
+		clear_action, clear_action_2, clear_action_3, clear_action_4, clear_action_5,
+		clear_action_6, clear_action_7, clear_action_8, clear_action_9, clear_action_10
 	};
 
 	for (int i = 1; i <= FLOOD_ACTION_SLOT_COUNT; i++) {

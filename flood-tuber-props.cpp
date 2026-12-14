@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <vector>
 #include <string>
+#include <algorithm>
 #ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
@@ -59,6 +60,58 @@ static void os_open_url_or_path(const char *target)
 #endif
 }
 
+static const char *get_file_extension(const char *path)
+{
+	if (!path || !*path) return ".png";
+	const char *dot = strrchr(path, '.');
+	const char *slash1 = strrchr(path, '/');
+	const char *slash2 = strrchr(path, '\\');
+	const char *last_slash = (slash1 > slash2) ? slash1 : slash2;
+	if (dot && (!last_slash || dot > last_slash) && dot[1] != '\0') {
+		return dot;
+	}
+	return ".png";
+}
+
+static bool has_valid_image_ext(const char *filename)
+{
+	if (!filename) return false;
+	const char *ext = strrchr(filename, '.');
+	if (!ext) return false;
+#ifdef _WIN32
+	return (_strcmpi(ext, ".png") == 0 || _strcmpi(ext, ".jpg") == 0 ||
+		_strcmpi(ext, ".jpeg") == 0 || _strcmpi(ext, ".bmp") == 0 ||
+		_strcmpi(ext, ".tga") == 0 || _strcmpi(ext, ".webp") == 0 ||
+		_strcmpi(ext, ".gif") == 0 || _strcmpi(ext, ".apng") == 0);
+#else
+	return (strcasecmp(ext, ".png") == 0 || strcasecmp(ext, ".jpg") == 0 ||
+		strcasecmp(ext, ".jpeg") == 0 || strcasecmp(ext, ".bmp") == 0 ||
+		strcasecmp(ext, ".tga") == 0 || strcasecmp(ext, ".webp") == 0 ||
+		strcasecmp(ext, ".gif") == 0 || strcasecmp(ext, ".apng") == 0);
+#endif
+}
+
+static void collect_sorted_images_from_dir(const char *dir, std::vector<std::string> &out)
+{
+	os_dir_t *d = os_opendir(dir);
+	if (!d) return;
+
+	std::vector<std::string> files;
+	struct os_dirent *ent;
+	while ((ent = os_readdir(d)) != NULL) {
+		if (ent->directory || ent->d_name[0] == '.') continue;
+		if (has_valid_image_ext(ent->d_name)) {
+			std::string full = std::string(dir) + "/" + ent->d_name;
+			files.push_back(full);
+		}
+	}
+	os_closedir(d);
+
+	std::sort(files.begin(), files.end());
+	for (const auto &f : files) {
+		out.push_back(f);
+	}
+}
 static const char *get_custom_dir(obs_data_t *settings)
 {
 	const char *path = obs_data_get_string(settings, "custom_avatars_path");
@@ -74,11 +127,20 @@ static char *resolve_avatar_dir(const char *avatar_name, obs_data_t *settings)
 		dstr_cat(&user_path, "/");
 		dstr_cat(&user_path, avatar_name);
 
-		struct dstr idle_check = {0};
-		dstr_copy(&idle_check, user_path.array);
-		dstr_cat(&idle_check, "/idle.png");
-		bool has_images = os_file_exists(idle_check.array);
-		dstr_free(&idle_check);
+		bool has_images = false;
+		const char *idle_exts[] = {".png", ".gif", ".webp", ".apng", ".jpg", ".jpeg", ".bmp", ".tga", NULL};
+		for (int i = 0; idle_exts[i]; i++) {
+			struct dstr idle_check = {0};
+			dstr_copy(&idle_check, user_path.array);
+			dstr_cat(&idle_check, "/idle");
+			dstr_cat(&idle_check, idle_exts[i]);
+			if (os_file_exists(idle_check.array)) {
+				has_images = true;
+				dstr_free(&idle_check);
+				break;
+			}
+			dstr_free(&idle_check);
+		}
 
 		if (has_images) {
 			BLOG(LOG_DEBUG, "resolve: found custom avatar: %s", user_path.array);
@@ -110,6 +172,7 @@ static bool enum_audio_sources(void *data, obs_source_t *source)
 	}
 	return true;
 }
+
 void flood_tuber_list_avatars(obs_data_t *settings, std::vector<std::string> &out)
 {
 	auto add_unique = [&](const char *name) {
@@ -194,36 +257,110 @@ bool apply_avatar_to_settings(obs_data_t *settings, const char *avatar_name, boo
 		if (as_default) obs_data_set_default_bool(settings, key, val);
 		else obs_data_set_bool(settings, key, val);
 	};
-	auto set_img = [&](const char *key, const char *file) {
-		struct dstr final_path = {0};
-		dstr_copy(&final_path, base_dir);
-		dstr_cat(&final_path, "/");
-		dstr_cat(&final_path, file);
-		set_str(key, os_file_exists(final_path.array) ? final_path.array : "");
-		dstr_free(&final_path);
+	auto set_arr = [&](const char *key, obs_data_array_t *arr) {
+		if (as_default) obs_data_set_default_array(settings, key, arr);
+		else obs_data_set_array(settings, key, arr);
+	};
+	auto set_img = [&](const char *key, const char *base_name) {
+		const char *exts[] = {".png", ".gif", ".webp", ".apng", ".jpg", ".jpeg", ".bmp", ".tga", NULL};
+		for (int e = 0; exts[e]; e++) {
+			struct dstr final_path = {0};
+			dstr_copy(&final_path, base_dir);
+			dstr_cat(&final_path, "/");
+			dstr_cat(&final_path, base_name);
+			dstr_cat(&final_path, exts[e]);
+			if (os_file_exists(final_path.array)) {
+				set_str(key, final_path.array);
+				dstr_free(&final_path);
+				return;
+			}
+			dstr_free(&final_path);
+		}
+		set_str(key, "");
 	};
 
-	set_img("path_idle",         "idle.png");
-	set_img("path_blink",        "blink.png");
-	set_img("path_action",       "action.png");
-	for (int i = 2; i <= FLOOD_ACTION_SLOT_COUNT; i++) {
-		char key[32], fname[32];
-		snprintf(key, sizeof(key), "path_action_%d", i);
-		snprintf(fname, sizeof(fname), "action_%d.png", i);
-		set_img(key, fname);
-	}
-	set_img("path_talk_1",       "talk_a.png");
-	set_img("path_talk_2",       "talk_b.png");
-	set_img("path_talk_3",       "talk_c.png");
-	set_img("path_talk_1_blink", "talk_a_blink.png");
-	set_img("path_talk_2_blink", "talk_b_blink.png");
-	set_img("path_talk_3_blink", "talk_c_blink.png");
+	set_img("path_idle",         "idle");
+	set_img("path_blink",        "blink");
+	set_img("path_talk_1",       "talk_a");
+	set_img("path_talk_2",       "talk_b");
+	set_img("path_talk_3",       "talk_c");
+	set_img("path_talk_1_blink", "talk_a_blink");
+	set_img("path_talk_2_blink", "talk_b_blink");
+	set_img("path_talk_3_blink", "talk_c_blink");
+
 	struct dstr ini_path = {0};
 	dstr_copy(&ini_path, base_dir);
 	dstr_cat(&ini_path, "/settings.ini");
 
 	config_t *config = NULL;
-	if (config_open(&config, ini_path.array, CONFIG_OPEN_EXISTING) == CONFIG_SUCCESS) {
+	bool has_ini = (config_open(&config, ini_path.array, CONFIG_OPEN_EXISTING) == CONFIG_SUCCESS);
+
+	for (int i = 1; i <= FLOOD_ACTION_SLOT_COUNT; i++) {
+		char mode_key[32], path_key[32], list_key[32], base_fname[32], seq_folder[32], ini_mode_key[32];
+		if (i == 1) {
+			snprintf(mode_key, sizeof(mode_key), "action_mode");
+			snprintf(path_key, sizeof(path_key), "path_action");
+			snprintf(list_key, sizeof(list_key), "seq_list_action");
+			snprintf(base_fname, sizeof(base_fname), "action");
+		} else {
+			snprintf(mode_key, sizeof(mode_key), "action_mode_%d", i);
+			snprintf(path_key, sizeof(path_key), "path_action_%d", i);
+			snprintf(list_key, sizeof(list_key), "seq_list_action_%d", i);
+			snprintf(base_fname, sizeof(base_fname), "action_%d", i);
+		}
+		snprintf(seq_folder, sizeof(seq_folder), "Action %d", i);
+		snprintf(ini_mode_key, sizeof(ini_mode_key), "mode_%d", i);
+
+		std::string mode = "file";
+		if (has_ini && config_has_user_value(config, "Action", ini_mode_key)) {
+			const char *m = config_get_string(config, "Action", ini_mode_key);
+			if (m && *m) mode = m;
+		} else {
+			struct dstr seq_dir_check = {0};
+			dstr_copy(&seq_dir_check, base_dir);
+			dstr_cat(&seq_dir_check, "/");
+			dstr_cat(&seq_dir_check, seq_folder);
+			if (os_file_exists(seq_dir_check.array)) {
+				mode = "sequence";
+			}
+			dstr_free(&seq_dir_check);
+		}
+
+		set_str(mode_key, mode.c_str());
+
+		if (mode == "sequence") {
+			set_str(path_key, "");
+			struct dstr seq_dir = {0};
+			dstr_copy(&seq_dir, base_dir);
+			dstr_cat(&seq_dir, "/");
+			dstr_cat(&seq_dir, seq_folder);
+
+			std::vector<std::string> seq_files;
+			if (os_file_exists(seq_dir.array)) {
+				collect_sorted_images_from_dir(seq_dir.array, seq_files);
+			}
+
+			obs_data_array_t *arr = obs_data_array_create();
+			for (const auto &sf : seq_files) {
+				obs_data_t *item = obs_data_create();
+				obs_data_set_string(item, "value", sf.c_str());
+				obs_data_set_bool(item, "selected", false);
+				obs_data_set_bool(item, "hidden", false);
+				obs_data_array_push_back(arr, item);
+				obs_data_release(item);
+			}
+			set_arr(list_key, arr);
+			obs_data_array_release(arr);
+			dstr_free(&seq_dir);
+		} else {
+			set_img(path_key, base_fname);
+			obs_data_array_t *empty_arr = obs_data_array_create();
+			set_arr(list_key, empty_arr);
+			obs_data_array_release(empty_arr);
+		}
+	}
+
+	if (has_ini) {
 		auto load_dbl = [&](const char *s, const char *n, const char *k) {
 			if (config_has_user_value(config, s, n))
 				set_dbl(k, config_get_double(config, s, n));
@@ -243,27 +380,33 @@ bool apply_avatar_to_settings(obs_data_t *settings, const char *avatar_name, boo
 			}
 		};
 
-		load_dbl("Audio",  "threshold",     "threshold");
-		load_int("Audio",  "release_delay", "release_delay");
-		load_int("Blink",  "duration",      "blink_duration");
-		load_int("Blink",  "interval_min",  "blink_interval_min");
-		load_int("Blink",  "interval_max",  "blink_interval_max");
-		load_int("Action", "slot_count",    "action_slot_count");
-		load_bool("Action","auto_duration", "action_auto_duration");
-		load_int("Action", "seq_frame_ms",  "action_seq_frame_ms");
-		load_int("Action", "duration",      "action_duration");
-		load_int("Action", "interval_min",  "action_interval_min");
-		load_int("Action", "interval_max",  "action_interval_max");
-		load_str("Motion", "type",          "motion_type");
-		load_int("Motion", "speed",         "motion_speed");
-		load_int("Motion", "strength",      "motion_strength");
+		load_dbl("Audio",  "threshold",            "threshold");
+		load_int("Audio",  "release_delay",        "release_delay");
+		load_dbl("Audio",  "talking_speed",        "talking_speed");
+		load_bool("Audio", "keep_audio_on_switch", "keep_audio_on_switch");
 
-		load_str("IdleMotion", "type",     "idle_motion_type");
-		load_int("IdleMotion", "speed",    "idle_motion_speed");
-		load_int("IdleMotion", "strength", "idle_motion_strength");
+		load_int("Blink",  "duration",             "blink_duration");
+		load_int("Blink",  "interval_min",         "blink_interval_min");
+		load_int("Blink",  "interval_max",         "blink_interval_max");
 
-		if (config_has_user_value(config, "General", "mirror"))
-			set_bool("mirror", config_get_bool(config, "General", "mirror"));
+		load_int("Action", "slot_count",           "action_slot_count");
+		load_bool("Action","auto_duration",        "action_auto_duration");
+		load_int("Action", "seq_frame_ms",         "action_seq_frame_ms");
+		load_int("Action", "duration",             "action_duration");
+		load_int("Action", "interval_min",         "action_interval_min");
+		load_int("Action", "interval_max",         "action_interval_max");
+
+		load_str("Motion", "type",                 "motion_type");
+		load_int("Motion", "speed",                "motion_speed");
+		load_int("Motion", "strength",             "motion_strength");
+
+		load_str("IdleMotion", "type",             "idle_motion_type");
+		load_int("IdleMotion", "speed",            "idle_motion_speed");
+		load_int("IdleMotion", "strength",         "idle_motion_strength");
+
+		load_bool("General", "mirror",               "mirror");
+		load_bool("General", "use_reference_height", "use_reference_height");
+		load_int("General",  "reference_height",     "reference_height");
 
 		config_close(config);
 	}
@@ -271,7 +414,6 @@ bool apply_avatar_to_settings(obs_data_t *settings, const char *avatar_name, boo
 	bfree(base_dir);
 	return true;
 }
-
 void flood_tuber_defaults(obs_data_t *settings)
 {
 	obs_data_set_default_string(settings, "audio_source", "");
@@ -328,6 +470,7 @@ void flood_tuber_defaults(obs_data_t *settings)
 	obs_data_set_default_string(settings, "about_author",  obs_module_text("about_author"));
 	obs_data_set_default_string(settings, "about_license", obs_module_text("about_license"));
 }
+
 static bool clear_setting_helper(void *data, const char *setting_name)
 {
 	struct flood_tuber_data *tuber = (struct flood_tuber_data *)data;
@@ -359,7 +502,7 @@ static bool clear_talk_2_blink(obs_properties_t *, obs_property_t *, void *d) { 
 static bool clear_talk_3(obs_properties_t *, obs_property_t *, void *d)       { return clear_setting_helper(d, "path_talk_3"); }
 static bool clear_talk_3_blink(obs_properties_t *, obs_property_t *, void *d) { return clear_setting_helper(d, "path_talk_3_blink"); }
 
-static void write_settings_ini(const char *dir_path, obs_data_t *settings)
+static void write_settings_ini(const char *dir_path, obs_data_t *settings, const char *override_name = NULL)
 {
 	struct dstr ini_path = {0};
 	dstr_copy(&ini_path, dir_path);
@@ -368,16 +511,26 @@ static void write_settings_ini(const char *dir_path, obs_data_t *settings)
 	config_t *config = NULL;
 	BLOG(LOG_DEBUG, "write_settings_ini: opening %s", ini_path.array);
 	if (config_open(&config, ini_path.array, CONFIG_OPEN_ALWAYS) == CONFIG_SUCCESS) {
-		const char *avatar_name = obs_data_get_string(settings, "avatar_list");
+		const char *avatar_name = (override_name && *override_name)
+			? override_name
+			: obs_data_get_string(settings, "avatar_list");
 		if (avatar_name && *avatar_name)
 			config_set_string(config, "General", "name", avatar_name);
 		config_set_bool(config, "General", "mirror",
 			obs_data_get_bool(settings, "mirror"));
+		config_set_bool(config, "General", "use_reference_height",
+			obs_data_get_bool(settings, "use_reference_height"));
+		config_set_int(config, "General", "reference_height",
+			(int)obs_data_get_int(settings, "reference_height"));
 
 		config_set_double(config, "Audio", "threshold",
 			obs_data_get_double(settings, "threshold"));
 		config_set_int(config, "Audio", "release_delay",
 			(int)obs_data_get_int(settings, "release_delay"));
+		config_set_double(config, "Audio", "talking_speed",
+			obs_data_get_double(settings, "talking_speed"));
+		config_set_bool(config, "Audio", "keep_audio_on_switch",
+			obs_data_get_bool(settings, "keep_audio_on_switch"));
 
 		config_set_int(config, "Blink", "duration",
 			(int)obs_data_get_int(settings, "blink_duration"));
@@ -398,6 +551,17 @@ static void write_settings_ini(const char *dir_path, obs_data_t *settings)
 			(int)obs_data_get_int(settings, "action_interval_min"));
 		config_set_int(config, "Action", "interval_max",
 			(int)obs_data_get_int(settings, "action_interval_max"));
+
+		for (int i = 1; i <= FLOOD_ACTION_SLOT_COUNT; i++) {
+			char mode_key[32], ini_mode_key[32];
+			if (i == 1) snprintf(mode_key, sizeof(mode_key), "action_mode");
+			else snprintf(mode_key, sizeof(mode_key), "action_mode_%d", i);
+			snprintf(ini_mode_key, sizeof(ini_mode_key), "mode_%d", i);
+
+			const char *mode = obs_data_get_string(settings, mode_key);
+			config_set_string(config, "Action", ini_mode_key,
+				(mode && *mode) ? mode : "file");
+		}
 
 		config_set_string(config, "Motion", "type",
 			obs_data_get_string(settings, "motion_type"));
@@ -421,9 +585,24 @@ static void write_settings_ini(const char *dir_path, obs_data_t *settings)
 	}
 	dstr_free(&ini_path);
 }
+
 static bool copy_file_safe(const char *src, const char *dst)
 {
 	if (!src || !*src || !os_file_exists(src)) return false;
+
+	struct dstr norm_src = {0}, norm_dst = {0};
+	dstr_copy(&norm_src, src);
+	dstr_copy(&norm_dst, dst);
+	dstr_replace(&norm_src, "\\", "/");
+	dstr_replace(&norm_dst, "\\", "/");
+#ifdef _WIN32
+	bool same = (_strcmpi(norm_src.array, norm_dst.array) == 0);
+#else
+	bool same = (strcmp(norm_src.array, norm_dst.array) == 0);
+#endif
+	dstr_free(&norm_src);
+	dstr_free(&norm_dst);
+	if (same) return true;
 
 	FILE *in = os_fopen(src, "rb");
 	if (!in) return false;
@@ -439,6 +618,122 @@ static bool copy_file_safe(const char *src, const char *dst)
 	fclose(in);
 	fclose(out);
 	return true;
+}
+
+static void save_avatar_assets(const char *target_dir, obs_data_t *settings)
+{
+	struct { const char *key; const char *base_name; } img_map[] = {
+		{"path_idle",         "idle"},
+		{"path_blink",        "blink"},
+		{"path_talk_1",       "talk_a"},
+		{"path_talk_2",       "talk_b"},
+		{"path_talk_3",       "talk_c"},
+		{"path_talk_1_blink", "talk_a_blink"},
+		{"path_talk_2_blink", "talk_b_blink"},
+		{"path_talk_3_blink", "talk_c_blink"},
+		{NULL, NULL}
+	};
+
+	for (int i = 0; img_map[i].key; i++) {
+		const char *src = obs_data_get_string(settings, img_map[i].key);
+		if (!src || !*src || !os_file_exists(src)) continue;
+		const char *ext = get_file_extension(src);
+
+		struct dstr dst = {0};
+		dstr_copy(&dst, target_dir);
+		dstr_cat(&dst, "/");
+		dstr_cat(&dst, img_map[i].base_name);
+		dstr_cat(&dst, ext);
+		copy_file_safe(src, dst.array);
+		dstr_free(&dst);
+	}
+
+	for (int i = 1; i <= FLOOD_ACTION_SLOT_COUNT; i++) {
+		char mode_key[32], path_key[32], list_key[32], base_fname[32], seq_folder[32];
+		if (i == 1) {
+			snprintf(mode_key, sizeof(mode_key), "action_mode");
+			snprintf(path_key, sizeof(path_key), "path_action");
+			snprintf(list_key, sizeof(list_key), "seq_list_action");
+			snprintf(base_fname, sizeof(base_fname), "action");
+		} else {
+			snprintf(mode_key, sizeof(mode_key), "action_mode_%d", i);
+			snprintf(path_key, sizeof(path_key), "path_action_%d", i);
+			snprintf(list_key, sizeof(list_key), "seq_list_action_%d", i);
+			snprintf(base_fname, sizeof(base_fname), "action_%d", i);
+		}
+		snprintf(seq_folder, sizeof(seq_folder), "Action %d", i);
+
+		const char *mode = obs_data_get_string(settings, mode_key);
+		if (mode && strcmp(mode, "sequence") == 0) {
+			obs_data_array_t *arr = obs_data_get_array(settings, list_key);
+			if (arr) {
+				std::vector<std::string> source_files;
+				size_t count = obs_data_array_count(arr);
+				for (size_t idx = 0; idx < count; idx++) {
+					obs_data_t *item = obs_data_array_item(arr, idx);
+					if (!item) continue;
+					const char *val = obs_data_get_string(item, "value");
+					bool hidden = obs_data_get_bool(item, "hidden");
+					if (!hidden && val && *val && os_file_exists(val)) {
+						os_dir_t *test_dir = os_opendir(val);
+						if (test_dir) {
+							os_closedir(test_dir);
+							collect_sorted_images_from_dir(val, source_files);
+						} else {
+							source_files.emplace_back(val);
+						}
+					}
+					obs_data_release(item);
+				}
+				obs_data_array_release(arr);
+
+				if (!source_files.empty()) {
+					struct dstr seq_dir = {0};
+					dstr_copy(&seq_dir, target_dir);
+					dstr_cat(&seq_dir, "/");
+					dstr_cat(&seq_dir, seq_folder);
+					os_mkdirs(seq_dir.array);
+
+					for (size_t f_idx = 0; f_idx < source_files.size(); f_idx++) {
+						const char *src_f = source_files[f_idx].c_str();
+						const char *ext = get_file_extension(src_f);
+						char tmp_name[64], final_name[64];
+						snprintf(tmp_name, sizeof(tmp_name), ".tmp_seq_%03zu%s", f_idx + 1, ext);
+						snprintf(final_name, sizeof(final_name), "Sequence %03zu%s", f_idx + 1, ext);
+
+						struct dstr tmp_dst = {0}, final_dst = {0};
+						dstr_copy(&tmp_dst, seq_dir.array);
+						dstr_cat(&tmp_dst, "/");
+						dstr_cat(&tmp_dst, tmp_name);
+
+						dstr_copy(&final_dst, seq_dir.array);
+						dstr_cat(&final_dst, "/");
+						dstr_cat(&final_dst, final_name);
+
+						if (copy_file_safe(src_f, tmp_dst.array)) {
+							os_unlink(final_dst.array);
+							os_rename(tmp_dst.array, final_dst.array);
+						}
+						dstr_free(&tmp_dst);
+						dstr_free(&final_dst);
+					}
+					dstr_free(&seq_dir);
+				}
+			}
+		} else {
+			const char *src = obs_data_get_string(settings, path_key);
+			if (src && *src && os_file_exists(src)) {
+				const char *ext = get_file_extension(src);
+				struct dstr dst = {0};
+				dstr_copy(&dst, target_dir);
+				dstr_cat(&dst, "/");
+				dstr_cat(&dst, base_fname);
+				dstr_cat(&dst, ext);
+				copy_file_safe(src, dst.array);
+				dstr_free(&dst);
+			}
+		}
+	}
 }
 
 static bool save_settings_to_avatar(obs_properties_t *props, obs_property_t *p, void *data)
@@ -472,35 +767,16 @@ static bool save_settings_to_avatar(obs_properties_t *props, obs_property_t *p, 
 		dstr_cat(&target_dir, "/");
 		dstr_cat(&target_dir, selected);
 		os_mkdirs(target_dir.array);
-
-		if (strcmp(source_dir, target_dir.array) != 0) {
-			const char *files[] = {
-				"idle.png", "blink.png", "action.png",
-				"action_2.png", "action_3.png", "action_4.png",
-				"action_5.png", "action_6.png", "action_7.png",
-				"action_8.png", "action_9.png", "action_10.png",
-				"talk_a.png", "talk_b.png", "talk_c.png",
-				"talk_a_blink.png", "talk_b_blink.png", "talk_c_blink.png",
-				NULL
-			};
-			for (int i = 0; files[i]; i++) {
-				struct dstr src = {0}, dst = {0};
-				dstr_copy(&src, source_dir);
-				dstr_cat(&src, "/");
-				dstr_cat(&src, files[i]);
-				dstr_copy(&dst, target_dir.array);
-				dstr_cat(&dst, "/");
-				dstr_cat(&dst, files[i]);
-				copy_file_safe(src.array, dst.array);
-				dstr_free(&src);
-				dstr_free(&dst);
-			}
-		}
 	} else {
 		dstr_copy(&target_dir, source_dir);
 	}
 
-	write_settings_ini(target_dir.array, settings);
+	save_avatar_assets(target_dir.array, settings);
+	write_settings_ini(target_dir.array, settings, selected);
+
+	apply_avatar_to_settings(settings, selected, false);
+	obs_source_update(tuber->source, settings);
+
 	dstr_free(&target_dir);
 	bfree(source_dir);
 	obs_data_release(settings);
@@ -524,52 +800,28 @@ static bool save_as_new_avatar(obs_properties_t *props, obs_property_t *p, void 
 
 	char *new_name = bstrdup(raw_name);
 	const char *custom = get_custom_dir(settings);
-	if (!custom) {
-		bfree(new_name);
-		obs_data_release(settings);
-		return false;
-	}
-
 	struct dstr avatar_dir = {0};
-	dstr_copy(&avatar_dir, custom);
-	dstr_cat(&avatar_dir, "/");
-	dstr_cat(&avatar_dir, new_name);
+
+	if (custom) {
+		dstr_copy(&avatar_dir, custom);
+		dstr_cat(&avatar_dir, "/");
+		dstr_cat(&avatar_dir, new_name);
+	} else {
+		char *builtin = obs_module_file("avatars");
+		if (!builtin) {
+			bfree(new_name);
+			obs_data_release(settings);
+			return false;
+		}
+		dstr_copy(&avatar_dir, builtin);
+		dstr_cat(&avatar_dir, "/");
+		dstr_cat(&avatar_dir, new_name);
+		bfree(builtin);
+	}
 	os_mkdirs(avatar_dir.array);
 
-	struct { const char *key; const char *filename; } img_map[] = {
-		{"path_idle",         "idle.png"},
-		{"path_blink",        "blink.png"},
-		{"path_action",       "action.png"},
-		{"path_action_2",     "action_2.png"},
-		{"path_action_3",     "action_3.png"},
-		{"path_action_4",     "action_4.png"},
-		{"path_action_5",     "action_5.png"},
-		{"path_action_6",     "action_6.png"},
-		{"path_action_7",     "action_7.png"},
-		{"path_action_8",     "action_8.png"},
-		{"path_action_9",     "action_9.png"},
-		{"path_action_10",    "action_10.png"},
-		{"path_talk_1",       "talk_a.png"},
-		{"path_talk_2",       "talk_b.png"},
-		{"path_talk_3",       "talk_c.png"},
-		{"path_talk_1_blink", "talk_a_blink.png"},
-		{"path_talk_2_blink", "talk_b_blink.png"},
-		{"path_talk_3_blink", "talk_c_blink.png"},
-		{NULL, NULL}
-	};
-
-	for (int i = 0; img_map[i].key; i++) {
-		const char *src = obs_data_get_string(settings, img_map[i].key);
-		if (!src || !*src) continue;
-		struct dstr dst = {0};
-		dstr_copy(&dst, avatar_dir.array);
-		dstr_cat(&dst, "/");
-		dstr_cat(&dst, img_map[i].filename);
-		copy_file_safe(src, dst.array);
-		dstr_free(&dst);
-	}
-
-	write_settings_ini(avatar_dir.array, settings);
+	save_avatar_assets(avatar_dir.array, settings);
+	write_settings_ini(avatar_dir.array, settings, new_name);
 	fill_all_lists(props, settings);
 
 	obs_data_set_string(settings, "avatar_list", new_name);
@@ -724,6 +976,7 @@ static void update_action_slots_visibility(obs_properties_t *props, obs_data_t *
 		if (pl) obs_property_set_visible(pl, slot_enabled && is_seq);
 	}
 }
+
 static bool on_action_slot_ui_changed(obs_properties_t *props, obs_property_t *p,
                                       obs_data_t *settings)
 {
@@ -756,7 +1009,6 @@ static bool clear_custom_folder(obs_properties_t *props, obs_property_t *p, void
 	obs_data_release(settings);
 	return true;
 }
-
 obs_properties_t *flood_tuber_properties(void *data)
 {
 	struct flood_tuber_data *tuber = (struct flood_tuber_data *)data;
@@ -789,6 +1041,7 @@ obs_properties_t *flood_tuber_properties(void *data)
 		obs_module_text("save_as_new_btn"), save_as_new_avatar, data);
 	obs_properties_add_button2(lib, "open_folder_btn",
 		obs_module_text("open_folder_btn"), open_library_folder, data);
+
 	// ── 2. Avatar Slots (1..10) ────────────────────────────────────────────
 	obs_properties_t *slots = obs_properties_create();
 	obs_properties_add_group(props, "slots_group",
@@ -869,6 +1122,7 @@ obs_properties_t *flood_tuber_properties(void *data)
 			"Image Files (*.bmp *.jpg *.jpeg *.tga *.png *.gif *.webp);;All Files (*.*)", NULL);
 		obs_property_set_long_description(pl, obs_module_text("seq_list_action_tooltip"));
 	}
+
 	add_file_prop(img, "path_talk_1",       obs_module_text("path_talk_1"),       obs_module_text("path_talk_1_tooltip"));
 	obs_properties_add_button2(img, "clear_talk_1",       clear_txt, clear_talk_1, data);
 	add_file_prop(img, "path_talk_1_blink", obs_module_text("path_talk_1_blink"), obs_module_text("path_talk_1_blink_tooltip"));
@@ -883,7 +1137,6 @@ obs_properties_t *flood_tuber_properties(void *data)
 	obs_properties_add_button2(img, "clear_talk_3",       clear_txt, clear_talk_3, data);
 	add_file_prop(img, "path_talk_3_blink", obs_module_text("path_talk_3_blink"), obs_module_text("path_talk_3_blink_tooltip"));
 	obs_properties_add_button2(img, "clear_talk_3_blink", clear_txt, clear_talk_3_blink, data);
-
 	// ── 4. Audio & Trigger ─────────────────────────────────────────────────
 	obs_properties_t *audio = obs_properties_create();
 	obs_properties_add_group(props, "audio_settings",
